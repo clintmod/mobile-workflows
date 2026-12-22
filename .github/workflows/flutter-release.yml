@@ -1,0 +1,190 @@
+# Build once, prove where it came from, then ship that exact file.
+#
+#   build jobs   have the signing keys, but no store login
+#   upload jobs  have the store login, but no signing keys
+#
+# So no single job can both sign an app and ship it.
+name: Flutter release
+
+on:
+  workflow_call:
+    inputs:
+      ios:
+        type: boolean
+        default: true
+      android:
+        type: boolean
+        default: true
+      upload-ios:
+        description: Send the iOS build to TestFlight
+        type: boolean
+        default: true
+      upload-android:
+        description: Send the Android build to Play internal testing
+        type: boolean
+        default: true
+      xcode:
+        type: string
+        default: "26.6"
+    # Each app keeps these in two environments, "signing" and "store".
+    secrets:
+      MATCH_PASSWORD: { required: false }
+      MATCH_GIT_BASIC_AUTHORIZATION: { required: false }
+      ANDROID_KEYSTORE_BASE64: { required: false }
+      ANDROID_KEYSTORE_PASSWORD: { required: false }
+      ANDROID_KEY_ALIAS: { required: false }
+      ANDROID_KEY_PASSWORD: { required: false }
+      ASC_KEY_ID: { required: false }
+      ASC_ISSUER_ID: { required: false }
+      ASC_KEY_P8: { required: false }
+      PLAY_JSON_KEY: { required: false }
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      build-number: ${{ steps.make.outputs.build-number }}
+    steps:
+      # Seconds since 1970: always goes up, fits both stores, and both platforms share it.
+      - id: make
+        run: |
+          n=$(date -u +%s)
+          echo "build-number=$n" >> "$GITHUB_OUTPUT"
+          echo "Build number: **$n**" >> "$GITHUB_STEP_SUMMARY"
+
+  ios-build:
+    if: inputs.ios
+    needs: version
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment: signing
+    permissions:
+      contents: read
+      id-token: write # signs the attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          xcode: ${{ inputs.xcode }}
+      - run: bundle exec fastlane ios build
+        env:
+          BUILD_NUMBER: ${{ needs.version.outputs.build-number }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: build/app.ipa
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios
+          path: build/app.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+  android-build:
+    if: inputs.android
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: signing
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          java: "true"
+      - run: printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      - run: bundle exec fastlane android build
+        env:
+          BUILD_NUMBER: ${{ needs.version.outputs.build-number }}
+          KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: build/app.aab
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          path: build/app.aab
+          if-no-files-found: error
+          retention-days: 14
+
+  ios-upload:
+    if: inputs.upload-ios
+    needs: ios-build
+    runs-on: macos-26 # Apple's upload tool needs a Mac
+    timeout-minutes: 30
+    environment: store # waits here for a reviewer
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          flutter: "false" # nothing is built here
+          xcode: ${{ inputs.xcode }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios
+          path: build
+      - name: Verify the file came from this template and this commit
+        run: >-
+          gh attestation verify build/app.ipa --repo "$GITHUB_REPOSITORY"
+          --signer-workflow clintmod/mobile-workflows/.github/workflows/flutter-release.yml
+          --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: bundle exec fastlane ios upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+
+  android-upload:
+    if: inputs.upload-android
+    needs: android-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: store
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          flutter: "false"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android
+          path: build
+      - name: Verify the file came from this template and this commit
+        run: >-
+          gh attestation verify build/app.aab --repo "$GITHUB_REPOSITORY"
+          --signer-workflow clintmod/mobile-workflows/.github/workflows/flutter-release.yml
+          --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: bundle exec fastlane android upload
+        env:
+          PLAY_JSON_KEY: ${{ secrets.PLAY_JSON_KEY }}

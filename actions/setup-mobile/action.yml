@@ -1,0 +1,47 @@
+name: Set up a mobile build
+description: Installs only what the job needs, with caching
+
+inputs:
+  flutter:
+    description: Install Flutter, at the exact version in the app's pubspec.yaml
+    default: "true"
+  gems:
+    description: Install Ruby and Fastlane from the app's Gemfile.lock
+    default: "true"
+  java:
+    description: Install Java and set up Gradle caching
+    default: "false"
+  xcode:
+    description: Xcode version to select. Leave empty on Linux
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - if: inputs.xcode != ''
+      shell: bash
+      env:
+        XCODE: ${{ inputs.xcode }} # through env, so an input can't inject shell code
+      run: sudo xcode-select -s "/Applications/Xcode_${XCODE}.app"
+
+    - if: inputs.gems == 'true'
+      uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+      with:
+        bundler-cache: true
+
+    - if: inputs.java == 'true'
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "17"
+    - if: inputs.java == 'true'
+      uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+    - if: inputs.flutter == 'true'
+      uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+      with:
+        flutter-version-file: pubspec.yaml
+        cache: true
+    - if: inputs.flutter == 'true'
+      shell: bash
+      run: flutter pub get --enforce-lockfile

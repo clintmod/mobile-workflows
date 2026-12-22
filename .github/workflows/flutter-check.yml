@@ -1,0 +1,93 @@
+# Every pull request. Needs no secrets, so it's safe for forks.
+name: Flutter check
+
+on:
+  workflow_call:
+    inputs:
+      test-shards:
+        description: One entry per parallel test job
+        type: string
+        default: "[1, 2]"
+      xcode:
+        type: string
+        default: "26.6"
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # a secret deleted in a later commit has still leaked
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --no-banner --redact
+
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile # $/ = the repo this file is in, at the same version
+        with:
+          gems: "false"
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false # show every failure, not just the first
+      matrix:
+        shard: ${{ fromJSON(inputs.test-shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          gems: "false"
+      - run: flutter test --total-shards ${{ strategy.job-total }} --shard-index ${{ strategy.job-index }}
+
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          gems: "false"
+          java: "true"
+      - run: flutter build apk --debug
+
+  build-ios:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          gems: "false"
+          xcode: ${{ inputs.xcode }}
+      - run: flutter build ios --simulator --debug
+
+  # The one check to require in branch protection. Jobs above can be added or renamed
+  # without touching the settings of every app.
+  passed:
+    if: always()
+    needs: [secrets, analyze, test, build-android, build-ios]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$ALL_PASSED" = true
+        env:
+          ALL_PASSED: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
