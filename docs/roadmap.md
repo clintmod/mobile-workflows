@@ -12,6 +12,7 @@ None of this is built yet. It's what I'd add, and why.
 - **Release notes in the stores.** Each release already gets a GitHub Release, with notes from the merged pull requests. They'd also go to TestFlight's "What to Test" and to Play.
 - **Crash symbols,** saved with every release and sent to the crash tool. Without them a production crash can be unreadable, and they can't always be recreated later. At Ally I sent them to Dynatrace from CI.
 - **More checks on the signed app.** MobSF looks for security problems. I'd also stop a release that has the wrong ID or certificate, asks for a new permission, or grows too much.
+- **Let each platform release by itself.** An app could use `ios-v1.0.5` or `android-v1.0.4` when the two have different schedules, so App Review can't hold up Android. A plain `v1.0.5` would still release both.
 - **A way to ship a hotfix.** Releases only come from `main`, so a fix waits for whatever else is on it. I'd allow protected `release/*` branches, with the same checks and approvals.
 - **A release team.** Today one admin can tag a release and approve it. With a team, whoever starts a release can't approve it, and admins can't skip the approval.
 - **Promote from `main`.** A promotion runs the pipeline version its tag was built with, so a later fix to the promote step doesn't reach it. I'd run it from `main` and pass in the version to ship.
