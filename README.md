@@ -33,7 +33,7 @@ flowchart TD
   S --> N[Record the build number] --> P[Someone starts a promotion] --> Q{Approval} --> L[Same build, App Store and Play]
 ```
 
-- **The same for every kind of app.** Only the check and the lanes that build are different. After that, it's one signed file going through the same steps.
+- **One pipeline per platform.** iOS and Android each have their own, with the same steps. A native app uses one. A Flutter app runs both side by side, with one version and one build number, so a problem on one side doesn't hold up the other.
 - **Only from `main`.** The first job stops if the tagged commit was never merged. The tag is the version, and a Flutter app's `pubspec.yaml` has to match it.
 - **Built once.** The file that was signed is the file that ships. Nothing is rebuilt after approval.
 - **Verified before upload.** The upload job checks that the file was built by this template, from this commit. A changed file stops the release.
@@ -50,7 +50,7 @@ permissions:
   contents: read
 jobs:
   flutter: # or ios, with ios-check.yml, or android, with android-check.yml
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v3.0.0
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v3.1.0
 ```
 
 The app needs these first:
@@ -70,7 +70,9 @@ On an existing app, expect the first check to fail. It scans the whole git histo
 | [ios-check.yml](.github/workflows/ios-check.yml) | Format, and the tests on a simulator |
 | [android-check.yml](.github/workflows/android-check.yml) | Android lint, unit tests and a debug build |
 | [scan-source.yml](.github/workflows/scan-source.yml) | Part of every check: secret, SAST and dependency scans, workflow linting, and a test that the app's Fastlane setup loads, plus its own `fastlane/Fastfile_test.rb` if it has one. The checks need no secrets, so they're safe on pull requests from forks |
-| [release.yml](.github/workflows/release.yml) | Signed builds, proof of origin, a MobSF scan of the finished apps, approval, then TestFlight and Play internal testing. Writes down the build number it shipped |
+| [ios-release.yml](.github/workflows/ios-release.yml) | A signed build, proof of origin, a MobSF scan of the finished app, approval, then TestFlight. Writes down the build number it shipped |
+| [android-release.yml](.github/workflows/android-release.yml) | The same steps, ending in Play internal testing |
+| [release.yml](.github/workflows/release.yml) | For Flutter: runs both of those with one build number |
 | [promote.yml](.github/workflows/promote.yml) | Sends a build that testers approved to the App Store and Play. Never rebuilds |
 | [fastlane/Fastfile](fastlane/Fastfile) | The `build`, `upload` and `promote` lanes for both platforms, which the workflows run |
 
@@ -84,14 +86,14 @@ on:
 permissions:
   contents: read
 jobs:
-  flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/release.yml@<commit> # v3.0.0
+  flutter: # or ios, with ios-release.yml, or android, with android-release.yml
+    uses: clintmod/mobile-workflows/.github/workflows/release.yml@<commit> # v3.1.0
     permissions:
       contents: write # writes down which build shipped, in a GitHub Release
       id-token: write # signs the proof of origin
       attestations: write
     with:
-      android: false # iOS only. To build Android but not send it, use upload-android
+      upload-android: false # build and scan it, but don't send it. For a native app, it's upload: false
     secrets:
       MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
       # ...and the others below, each passed by name
@@ -126,7 +128,7 @@ permissions:
   contents: read
 jobs:
   flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/promote.yml@<commit> # v3.0.0
+    uses: clintmod/mobile-workflows/.github/workflows/promote.yml@<commit> # v3.1.0
     permissions:
       contents: write # marks the GitHub Release as the latest
     with:
@@ -162,7 +164,7 @@ The lanes are a small gem in this repo. It brings Fastlane with it, so every app
 
 ```ruby
 # Gemfile
-gem "mobile_lanes", git: "https://github.com/clintmod/mobile-workflows", tag: "v3.0.0"
+gem "mobile_lanes", git: "https://github.com/clintmod/mobile-workflows", tag: "v3.1.0"
 
 # fastlane/Fastfile
 require "mobile_lanes"
@@ -205,7 +207,7 @@ To close the last two, Android can build in a container pinned to a digest with 
 
 - **One app ID, with no flavors or app extensions.** An app with those replaces the `build` lane with `override_lane`.
 - **In a private repo, apps need GitHub Enterprise Cloud.** GitHub only offers proof of origin and approvals there, or in public repos. A company's own copy also has to change the repo name in the two verify steps.
-- **Promotion hasn't run against the real stores.** The demo app stays in beta, so only its lanes and checks are tested. The native apps stop earlier, after the scan.
+- **Promotion hasn't run against the real stores.** The demo apps stay in beta, so only its lanes and checks are tested.
 - **An Android app whose version code is already higher than a timestamp can't switch to them.** Play refuses a lower number, and date-based codes like `2026122301` are higher.
 - **An App Store update needs "What's New" text,** in the app's `fastlane/metadata/en-US/release_notes.txt`.
 - **Gradle dependencies are only scanned if the app keeps a checksum list,** `android/gradle/verification-metadata.xml`. Flutter doesn't make one. The demo app shows how.
