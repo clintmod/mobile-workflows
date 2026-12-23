@@ -24,16 +24,23 @@ on:
         description: Send the Android build to Play internal testing
         type: boolean
         default: true
+      play-release-status:
+        description: Play only takes "draft" until the app has been released once. Then use "completed"
+        type: string
+        default: draft
       xcode:
         description: Leave empty to use the version in the app's .xcode-version file
         type: string
         default: ""
-    # Each app keeps these in two environments, "signing" and "store".
+    # Each app keeps these in two environments, "signing" and "beta".
     secrets:
       MATCH_PASSWORD: { required: false }
       # How match reads the certificates repo. Use one: a read-only deploy key is the safer choice.
       MATCH_GIT_PRIVATE_KEY: { required: false }
       MATCH_GIT_BASIC_AUTHORIZATION: { required: false }
+      # For a public repo: GitHub blanks this text out of the logs. Signing prints the name on the
+      # certificate, and a personal Apple account puts its owner's full name there.
+      HIDE_FROM_LOGS: { required: false }
       ANDROID_KEYSTORE_BASE64: { required: false }
       ANDROID_KEYSTORE_PASSWORD: { required: false }
       ANDROID_KEY_ALIAS: { required: false }
@@ -83,7 +90,9 @@ jobs:
     needs: version
     runs-on: macos-26
     timeout-minutes: 45
-    environment: signing
+    environment:
+      name: signing
+      deployment: false # only holds the keys, so don't list it as a deployment
     permissions:
       contents: read
       id-token: write # signs the attestation
@@ -111,6 +120,7 @@ jobs:
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_PRIVATE_KEY }}
           MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+          HIDE_FROM_LOGS: ${{ secrets.HIDE_FROM_LOGS }} # reading it is what hides it
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: build/app.ipa
@@ -126,7 +136,9 @@ jobs:
     needs: version
     runs-on: ubuntu-26.04
     timeout-minutes: 45
-    environment: signing
+    environment:
+      name: signing
+      deployment: false # only holds the keys, so don't list it as a deployment
     permissions:
       contents: read
       id-token: write
@@ -189,7 +201,7 @@ jobs:
     needs: [ios-build, ios-scan]
     runs-on: macos-26 # Apple's upload tool needs a Mac
     timeout-minutes: 30
-    environment: store # waits here for a reviewer
+    environment: beta # waits here for a reviewer
     permissions:
       contents: read
       attestations: read
@@ -223,7 +235,7 @@ jobs:
     needs: [android-build, android-scan]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    environment: store
+    environment: beta
     permissions:
       contents: read
       attestations: read
@@ -248,3 +260,4 @@ jobs:
       - run: bundle exec fastlane android upload
         env:
           PLAY_JSON_KEY: ${{ secrets.PLAY_JSON_KEY }}
+          PLAY_RELEASE_STATUS: ${{ inputs.play-release-status }}
