@@ -1,6 +1,7 @@
 # Build once, prove where it came from, then ship that exact file.
 #
 #   build jobs   have the signing keys, but no store login
+#   scan jobs    have neither
 #   upload jobs  have the store login, but no signing keys
 #
 # So no single job can both sign an app and ship it.
@@ -50,6 +51,25 @@ jobs:
     outputs:
       build-number: ${{ steps.make.outputs.build-number }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # needs the history of main
+          persist-credentials: false
+      # A tag can point at any commit, so check that this one was merged.
+      - run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" "origin/$MAIN" || {
+            echo "::error::$GITHUB_REF_NAME isn't on $MAIN. Merge it first, then release."
+            exit 1
+          }
+        env:
+          MAIN: ${{ github.event.repository.default_branch }}
+      - if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || {
+            echo "::error::The tag is $GITHUB_REF_NAME, but pubspec.yaml says $version."
+            exit 1
+          }
       # Seconds since 1970: always goes up, fits both stores, and both platforms share it.
       - id: make
         run: |
@@ -137,9 +157,35 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  ios-scan:
+    needs: ios-build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/scan-app
+        with:
+          artifact: ios
+          file: app.ipa
+
+  android-scan:
+    needs: android-build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/scan-app
+        with:
+          artifact: android
+          file: app.aab
+
   ios-upload:
     if: inputs.upload-ios
-    needs: ios-build
+    needs: [ios-build, ios-scan]
     runs-on: macos-26 # Apple's upload tool needs a Mac
     timeout-minutes: 30
     environment: store # waits here for a reviewer
@@ -173,7 +219,7 @@ jobs:
 
   android-upload:
     if: inputs.upload-android
-    needs: android-build
+    needs: [android-build, android-scan]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: store
