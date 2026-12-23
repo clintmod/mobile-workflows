@@ -2,7 +2,19 @@
 
 Reusable GitHub Actions pipelines for Flutter apps. The platform team maintains one copy here, and each app points at a version.
 
-See it in use: [mobile-demo-app](https://github.com/clintmod/mobile-demo-app).
+I've built mobile pipelines at Levi Strauss, Ally Bank and Flowcast, and this is how I'd set one up from scratch today. To see it in use, look at [mobile-demo-app](https://github.com/clintmod/mobile-demo-app).
+
+## Where this comes from
+
+| What's here | Where I learned it |
+|---|---|
+| Shared pipelines | At Levi's I moved the iOS and Android builds onto reusable workflows. I ran the old and new pipelines side by side until we trusted the new one |
+| Parallel jobs and caching | At Levi's, 10 versions of the app built one after another took about 8 hours. I got them running in parallel, and a cached build down to about 5 minutes |
+| Build once, then promote | At Flowcast, merging to `main` sent the App Store the same build QA had tested. Nothing was rebuilt |
+| Timestamps as build numbers | I did this at Flowcast so parallel builds couldn't collide. At Levi's it replaced asking a server for the last number and adding one |
+| Scanning the finished app | At Levi's I had MobSF scan the real app before QA got it. A high finding failed the build |
+| Testing the Fastfile | I started this at Flowcast, then took it to Ally and Levi's |
+| Pinning everything | At Levi's, a hosted runner image changed underneath us and broke builds nobody had touched |
 
 ## Using it
 
@@ -13,7 +25,7 @@ permissions:
   contents: read
 jobs:
   flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v1.3.1
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v1.5.0
 ```
 
 | Template | What it does |
@@ -32,7 +44,7 @@ permissions:
   contents: read
 jobs:
   flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-release.yml@<commit> # v1.3.1
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-release.yml@<commit> # v1.5.0
     permissions:
       contents: read
       id-token: write # signs the proof of origin
@@ -94,17 +106,17 @@ The aim is a hermetic build: only declared inputs, and nothing changes unless so
 | Runner | OS version only. GitHub still updates what's inside it |
 | Network | **Open.** A build can still download something nobody declared |
 
-To close the last two, Android can build in a container pinned to a digest with the network off. iOS needs macOS, so it takes a Mac image you own, with Xcode baked in. Until then, each release is built once and never rebuilt, so what was tested is what ships.
+To close the last two, Android can build in a container pinned to a digest with the network off. iOS needs macOS, so it takes a Mac image you own, with Xcode baked in. At Levi's I built those with Packer and Tart. Until then, each release is built once and never rebuilt, so what was tested is what ships.
 
 ## What I'd add next
 
 **Next**
 - **Release notes,** built from the titles of the merged pull requests. They'd go to TestFlight's "What to Test", to Play, and to a GitHub Release made after the upload succeeds, so that page lists only what really shipped.
-- **Crash symbols,** saved with every release and sent to the crash tool. Without them a production crash can be unreadable, and they can't always be recreated later.
+- **Crash symbols,** saved with every release and sent to the crash tool. Without them a production crash can be unreadable, and they can't always be recreated later. At Ally I sent them to Dynatrace from CI.
 - **More checks on the signed app.** MobSF looks for security problems. I'd also stop a release that has the wrong ID or certificate, asks for a new permission, or grows too much.
 
 **Then**
-- **Production rollout.** Promote the build that testers approved, with no rebuild. Start with a small share of users, watch the crash rate, and stop if it climbs. New features ship turned off, behind a flag, so turning one off again doesn't need a new build.
+- **Production rollout.** Promote the build that testers approved, with no rebuild. Start with a small share of users, watch the crash rate, and stop if it climbs. At Ally we started Android at 5%. New features ship turned off, behind a flag, so turning one off again doesn't need a new build.
 - **A launch test on a simulator and an emulator.** It catches a build that compiles but crashes on start. It's slow, so it would run before a release, not on every pull request.
 - **Security rules for Dart.** mobsfscan has none, and `flutter analyze` looks for bugs, not security holes. SonarQube and Snyk Code both have Dart rules, so I'd use whichever the company already pays for. Without either, I'd write a few Semgrep rules: certificate checks turned off, plain `http://` URLs, secrets passed in with `--dart-define`, tokens in `SharedPreferences`, and WebViews that run any JavaScript.
 - **A security scan of the workflows,** with zizmor: script injection, loose permissions, unpinned actions.
@@ -118,7 +130,7 @@ To close the last two, Android can build in a container pinned to a digest with 
 
 - **Releases stop at the testing tracks.** Promotion to production isn't included.
 - **Gradle dependencies are only scanned if the app keeps a checksum list,** `android/gradle/verification-metadata.xml`. Flutter doesn't make one. The demo app shows how.
-- **MobSF can't see much of the Dart code.** It's machine code by the time the app is signed.
+- **MobSF scans the signed app, but it can't follow the Dart code inside it.** It does check the permissions, the app's settings, the native code and SDKs, and how the binaries were compiled. Flutter turns Dart into machine code, so insecure Dart has to be caught in the source. That's why Dart rules are on the list above.
 - **It doesn't run on GitHub Enterprise Server.** `$/`, which reaches the actions in this repo, only works on github.com and Enterprise Cloud.
 
 ## Releasing a new version
