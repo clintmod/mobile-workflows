@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   secrets:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,7 +29,7 @@ jobs:
   # SAST for the native side: Kotlin, Swift, the Android manifest and Info.plist. It has no
   # Dart rules. An app can ignore a rule, and say why, in its .mobsf file.
   sast:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,7 +39,7 @@ jobs:
 
   # Known vulnerabilities in anything with a lockfile: Dart packages, gems, pods.
   dependencies:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,7 +48,7 @@ jobs:
       - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 scan source --recursive /repo
 
   analyze:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,7 +61,7 @@ jobs:
       - run: flutter analyze
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     strategy:
       fail-fast: false # show every failure, not just the first
@@ -78,7 +78,7 @@ jobs:
 
   # Installs Ruby and Fastlane the way a release does, so a bad version shows up here first.
   fastlane:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,7 +91,7 @@ jobs:
         run: bundle exec ruby fastlane/Fastfile_test.rb
 
   build-android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,7 +121,7 @@ jobs:
   passed:
     if: always()
     needs: [secrets, sast, dependencies, analyze, test, fastlane, build-android, build-ios]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - run: test "$ALL_PASSED" = true
         env:
