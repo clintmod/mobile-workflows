@@ -4,7 +4,7 @@ Reusable GitHub Actions pipelines for Flutter, native iOS and native Android app
 
 I've built mobile pipelines at Levi Strauss, Ally Bank and Flowcast, and this is how I'd set one up from scratch today.
 
-Three small apps use them: [Flutter](https://github.com/clintmod/mobile-demo-flutter), [iOS](https://github.com/clintmod/mobile-demo-ios) and [Android](https://github.com/clintmod/mobile-demo-android). To see how an app connects, look at these files in the Flutter one:
+Three small example apps use them: [Flutter](https://github.com/clintmod/mobile-demo-flutter), [iOS](https://github.com/clintmod/mobile-demo-ios) and [Android](https://github.com/clintmod/mobile-demo-android). To see how an app connects, look at these files in the Flutter one:
 
 | Look at | What it shows |
 |---|---|
