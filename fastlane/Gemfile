@@ -1,0 +1,5 @@
+# For testing the lanes in this repo. Apps list mobile_lanes in their own Gemfile.
+source "https://rubygems.org"
+
+gemspec
+gem "test-unit"

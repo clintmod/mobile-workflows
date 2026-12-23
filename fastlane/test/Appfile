@@ -1,0 +1,3 @@
+# A made-up app, so the tests don't depend on a real one.
+app_identifier "com.example.app"
+package_name "com.example.app"
