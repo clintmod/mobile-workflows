@@ -26,6 +26,16 @@ jobs:
           persist-credentials: false
       - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --no-banner --redact
 
+  # Mistakes in the app's own workflow files.
+  workflows:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+
   # SAST for the native side: Kotlin, Swift, the Android manifest and Info.plist. It has no
   # Dart rules. An app can ignore a rule, and say why, in its .mobsf file.
   sast:
@@ -120,7 +130,7 @@ jobs:
   # without touching the settings of every app.
   passed:
     if: always()
-    needs: [secrets, sast, dependencies, analyze, test, fastlane, build-android, build-ios]
+    needs: [secrets, workflows, sast, dependencies, analyze, test, fastlane, build-android, build-ios]
     runs-on: ubuntu-26.04
     steps:
       - run: test "$ALL_PASSED" = true

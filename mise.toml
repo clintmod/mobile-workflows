@@ -1,0 +1,18 @@
+# Tools and tasks for a laptop. `mise install` gets the tools, `mise tasks` lists the tasks.
+
+[tools]
+actionlint = "1.7.12" # same as .github/workflows/test.yml
+shellcheck = "0.12.0"
+
+[tasks.check]
+description = "Lint the workflows and scripts"
+run = ["actionlint -ignore 'specifying action \"\\$/'", "shellcheck scripts/*.sh actions/*/*.sh"]
+
+[tasks.release]
+description = "Publish a version from main. Usage: mise run release v1.4.0 notes.md"
+usage = '''
+arg "<version>" help="The new version, like v1.4.0"
+arg "<notes>" help="A file with the release notes"
+'''
+confirm = "Tag the tip of main and publish it? Apps on the major tag get it on their next run."
+run = 'scripts/release.sh "${usage_version}" "${usage_notes}"'

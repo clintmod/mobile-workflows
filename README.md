@@ -18,14 +18,16 @@ jobs:
 
 | Template | What it does |
 |---|---|
-| [flutter-check.yml](.github/workflows/flutter-check.yml) | Secret, SAST and dependency scans, format, analysis, sharded tests, the app's `fastlane/Fastfile_test.rb` if it has one, and a debug build of each platform. Needs no secrets, so it's safe on pull requests from forks |
-| [flutter-release.yml](.github/workflows/flutter-release.yml) | Signed builds, proof of origin, approval, then TestFlight and Play internal testing |
+| [flutter-check.yml](.github/workflows/flutter-check.yml) | Secret, SAST and dependency scans, workflow linting, format, analysis, sharded tests, the app's `fastlane/Fastfile_test.rb` if it has one, and a debug build of each platform. Needs no secrets, so it's safe on pull requests from forks |
+| [flutter-release.yml](.github/workflows/flutter-release.yml) | Signed builds, proof of origin, a MobSF scan of the finished apps, approval, then TestFlight and Play internal testing |
 
 ## Calling the release
 
 ```yaml
 # .github/workflows/release.yml in the app
-on: workflow_dispatch
+on:
+  push:
+    tags: ['v*'] # v1.0.1 releases version 1.0.1
 permissions:
   contents: read
 jobs:
@@ -42,7 +44,7 @@ jobs:
       # ...and the others below, each passed by name
 ```
 
-Keep the secrets in two GitHub environments, not in the repo's own secrets. `signing` should only allow `main`. `store` should also ask for approval.
+Keep the secrets in two GitHub environments, not in the repo's own secrets. Both should only allow `v*` tags, and `store` should also ask for approval. Let only admins create those tags: git can tag any commit, and a tag is what unlocks the signing keys.
 
 | Secret | Environment | Needed for |
 |---|---|---|
@@ -58,12 +60,14 @@ The app's Fastfile needs `build` and `upload` lanes for each platform. The demo 
 
 ```mermaid
 flowchart LR
-  V[One build number] --> B[Build and sign] --> A[Attest] --> R{Approval} --> C[Verify] --> S[TestFlight and Play]
+  T[Tag on main] --> V[One build number] --> B[Build and sign] --> A[Attest] --> M[Scan] --> R{Approval} --> C[Verify] --> S[TestFlight and Play]
 ```
 
+- **Only from `main`.** The first job stops if the tagged commit was never merged, or if the tag doesn't match the version in `pubspec.yaml`.
 - **Built once.** The file that was signed is the file that ships. Nothing is rebuilt after approval.
 - **Verified before upload.** The upload job checks that the file was built by this template, from this commit. A changed file stops the release.
-- **No job can both sign and ship.** Build jobs get the signing keys. Upload jobs get the store login.
+- **The finished app gets scanned.** MobSF opens the signed `.ipa` and `.aab`, so it sees what a source scan can't: what vendor SDKs add, the final permissions, how the binary was compiled. A high finding stops the release. The reports are saved with the run, so you can read them before you approve. To accept a finding, an app adds it to `mobsf-accepted.txt` with a reason.
+- **No job can both sign and ship.** Build jobs get the signing keys. Upload jobs get the store login. Scan jobs get neither.
 - **One build number for both platforms.** It's a timestamp, so it always goes up and nobody has to manage a counter.
 
 ## Choices and tradeoffs
@@ -96,7 +100,7 @@ To close the last two, Android can build in a container pinned to a digest with 
 In this order:
 
 1. **Security rules for Dart.** The SAST job covers the native code and settings, but mobsfscan has no Dart rules, and `flutter analyze` looks for bugs, not security holes. SonarQube and Snyk Code both have Dart rules, so I'd use whichever the company already pays for. Without either, I'd write a few Semgrep rules: certificate checks turned off, plain `http://` URLs, secrets passed in with `--dart-define`, tokens in `SharedPreferences`, and WebViews that run any JavaScript.
-2. **A look inside the signed app before upload.** The release proves where the file came from, not what's in it. I'd stop it if the app is debuggable, has the wrong ID or certificate, asks for a new permission, or grows too much.
+2. **More checks on the signed app.** MobSF looks for security problems. I'd also stop a release that has the wrong ID or certificate, asks for a new permission, or grows too much.
 3. **A security scan of the workflows,** with zizmor: script injection, loose permissions, unpinned actions.
 4. **A launch test on a simulator and an emulator.** It catches a build that compiles but crashes on start. It's slow, so it would run before a release, not on every pull request.
 5. **An SBOM for each release,** signed the same way as the builds.
@@ -105,14 +109,16 @@ In this order:
 ## Limits
 
 - **Releases stop at the testing tracks.** Promotion to production isn't included.
-- **Gradle dependencies aren't scanned.** That needs a lockfile, and Flutter doesn't make one for Android.
+- **Gradle dependencies are only scanned if the app keeps a checksum list,** `android/gradle/verification-metadata.xml`. Flutter doesn't make one. The demo app shows how.
+- **MobSF can't see much of the Dart code.** It's machine code by the time the app is signed.
 - **It doesn't run on GitHub Enterprise Server.** `$/`, which reaches the actions in this repo, only works on github.com and Enterprise Cloud.
 
 ## Releasing a new version
 
 ```sh
-git tag v1.3.1 && git push origin v1.3.1   # never moves: a rule on the repo blocks it
-git tag -f v1 && git push -f origin v1     # moves to the latest compatible version
+mise run release v1.4.0 notes.md
 ```
+
+It tags the tip of `main`, never a branch, and only if the checks passed there. It also publishes the notes and moves `v1`. A rule on the repo stops anyone from moving or deleting an exact version.
 
 A change that makes apps edit their files is a new major version, `v2`.

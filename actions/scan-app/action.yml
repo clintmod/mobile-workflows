@@ -1,0 +1,28 @@
+name: Scan a signed app
+description: Runs MobSF on the finished app, saves the reports, and fails on a high finding
+
+inputs:
+  artifact:
+    description: Name of the artifact that holds the app
+    required: true
+  file:
+    description: Name of the file inside it
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.artifact }}
+        path: build
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/scan.sh" "build/$FILE"'
+      env:
+        FILE: ${{ inputs.file }}
+    - if: always() # a failed scan is when you want the report
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: mobsf-${{ inputs.artifact }}
+        path: mobsf-reports
+        retention-days: 14
