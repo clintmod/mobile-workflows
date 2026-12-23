@@ -4,14 +4,14 @@ Reusable GitHub Actions pipelines for Flutter, native iOS and native Android app
 
 I've built mobile pipelines at Levi Strauss, Ally Bank and Flowcast, and this is how I'd set one up from scratch today.
 
-Three small apps use them: [Flutter](https://github.com/clintmod/mobile-demo-app), [iOS](https://github.com/clintmod/mobile-demo-ios) and [Android](https://github.com/clintmod/mobile-demo-android). To see how an app connects, look at these files in the Flutter one:
+Three small apps use them: [Flutter](https://github.com/clintmod/mobile-demo-flutter), [iOS](https://github.com/clintmod/mobile-demo-ios) and [Android](https://github.com/clintmod/mobile-demo-android). To see how an app connects, look at these files in the Flutter one:
 
 | Look at | What it shows |
 |---|---|
-| [A real release](https://github.com/clintmod/mobile-demo-app/actions/runs/51388237029) | From a tag to TestFlight in 8 minutes: built, signed, scanned, approved and uploaded |
-| [check.yml](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/check.yml), [release.yml](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/release.yml), [promote.yml](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/promote.yml) | Each one calls the shared workflow for that step |
-| [Fastfile](https://github.com/clintmod/mobile-demo-app/blob/main/fastlane/Fastfile) | Two lines that load the shared lanes |
-| [Gemfile](https://github.com/clintmod/mobile-demo-app/blob/main/Gemfile) | Picks the version of the lanes |
+| [A real release](https://github.com/clintmod/mobile-demo-flutter/actions/runs/51388237029) | From a tag to TestFlight in 8 minutes: built, signed, scanned, approved and uploaded |
+| [check.yml](https://github.com/clintmod/mobile-demo-flutter/blob/main/.github/workflows/check.yml), [release.yml](https://github.com/clintmod/mobile-demo-flutter/blob/main/.github/workflows/release.yml), [promote.yml](https://github.com/clintmod/mobile-demo-flutter/blob/main/.github/workflows/promote.yml) | Each one calls the shared workflow for that step |
+| [Fastfile](https://github.com/clintmod/mobile-demo-flutter/blob/main/fastlane/Fastfile) | Two lines that load the shared lanes |
+| [Gemfile](https://github.com/clintmod/mobile-demo-flutter/blob/main/Gemfile) | Picks the version of the lanes |
 
 ## Where this comes from
 
@@ -55,8 +55,8 @@ jobs:
 
 The app needs these first:
 
-- **Any app:** a Ruby version, in `mise.toml` or `.ruby-version`. `Gemfile` and `Gemfile.lock`. `fastlane/Fastfile` and `Appfile`, and for iOS a `Matchfile`, like [these](https://github.com/clintmod/mobile-demo-app/tree/main/fastlane)
-- **Flutter:** an exact Flutter version in `pubspec.yaml`, under `environment: flutter:`, and a committed `pubspec.lock`. For Android, a Gradle file that [signs with the key the pipeline passes in](https://github.com/clintmod/mobile-demo-app/blob/main/android/app/build.gradle.kts). Flutter's own template signs with a debug key
+- **Any app:** a Ruby version, in `mise.toml` or `.ruby-version`. `Gemfile` and `Gemfile.lock`. `fastlane/Fastfile` and `Appfile`, and for iOS a `Matchfile`, like [these](https://github.com/clintmod/mobile-demo-flutter/tree/main/fastlane)
+- **Flutter:** an exact Flutter version in `pubspec.yaml`, under `environment: flutter:`, and a committed `pubspec.lock`. For Android, a Gradle file that [signs with the key the pipeline passes in](https://github.com/clintmod/mobile-demo-flutter/blob/main/android/app/build.gradle.kts). Flutter's own template signs with a debug key
 - **Native iOS:** one Xcode project next to `fastlane/`, with a shared scheme and a target that have the project's name
 - **Native Android:** a module named `app`, with a Gradle file that [reads the version and the signing key](https://github.com/clintmod/mobile-demo-android/blob/main/app/build.gradle.kts)
 
@@ -108,9 +108,9 @@ Keep the release secrets in two GitHub environments, not in the repo's own secre
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | signing | Android |
 | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (base64) | beta | TestFlight. Use a key with only the **Developer** role, which can upload a build but can't release it. A key that can also make certificates could sign and ship an app by itself |
 | `PLAY_JSON_KEY` | beta | Play |
-| `HIDE_FROM_LOGS` | signing | Optional. In a public repo, hides the name on the certificate from the logs. The signed app still contains it, so [delete those files](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/release.yml) after the upload |
+| `HIDE_FROM_LOGS` | signing | Optional. In a public repo, hides the name on the certificate from the logs. The signed app still contains it, so [delete those files](https://github.com/clintmod/mobile-demo-flutter/blob/main/.github/workflows/release.yml) after the upload |
 
-The demo app has a [full example](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/release.yml) and [setup steps](https://github.com/clintmod/mobile-demo-app/blob/main/docs/setup.md).
+The demo app has a [full example](https://github.com/clintmod/mobile-demo-flutter/blob/main/.github/workflows/release.yml) and [setup steps](https://github.com/clintmod/mobile-demo-flutter/blob/main/docs/setup.md).
 
 ## Promoting to production
 
