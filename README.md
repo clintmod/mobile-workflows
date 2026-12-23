@@ -2,7 +2,15 @@
 
 Reusable GitHub Actions pipelines for Flutter apps. The platform team maintains one copy here, and each app points at a version.
 
-I've built mobile pipelines at Levi Strauss, Ally Bank and Flowcast, and this is how I'd set one up from scratch today. To see it in use, look at [mobile-demo-app](https://github.com/clintmod/mobile-demo-app).
+I've built mobile pipelines at Levi Strauss, Ally Bank and Flowcast, and this is how I'd set one up from scratch today.
+
+To see how an app connects to it, look at these files in [mobile-demo-app](https://github.com/clintmod/mobile-demo-app):
+
+| File | What it does |
+|---|---|
+| [check.yml](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/check.yml), [release.yml](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/release.yml), [promote.yml](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/promote.yml) | Each one calls the shared workflow for that step |
+| [Fastfile](https://github.com/clintmod/mobile-demo-app/blob/main/fastlane/Fastfile) | Two lines that load the shared lanes |
+| [Gemfile](https://github.com/clintmod/mobile-demo-app/blob/main/Gemfile) | Picks the version of the lanes |
 
 ## Where this comes from
 
