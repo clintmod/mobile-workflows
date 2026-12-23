@@ -1,0 +1,111 @@
+# Using it in an app
+
+- [Checking pull requests](#checking-pull-requests)
+- [Releasing](#releasing)
+- [Sharing the lanes](#sharing-the-lanes)
+- [What each file does](#what-each-file-does)
+- [What an app can run into](#what-an-app-can-run-into)
+
+For promoting a build to production, see [releasing](releasing.md).
+
+## Checking pull requests
+
+```yaml
+# .github/workflows/check.yml in the app
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  flutter: # or ios, with ios-check.yml, or android, with android-check.yml
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v3.1.0
+```
+
+The app needs these first:
+
+- **Any app:** a Ruby version, in `mise.toml` or `.ruby-version`. `Gemfile` and `Gemfile.lock`. `fastlane/Fastfile` and `Appfile`, and for iOS a `Matchfile`, like [these](https://github.com/clintmod/mobile-demo-flutter/tree/main/fastlane)
+- **Flutter:** an exact Flutter version in `pubspec.yaml`, under `environment: flutter:`, and a committed `pubspec.lock`. For Android, a Gradle file that [signs with the key the pipeline passes in](https://github.com/clintmod/mobile-demo-flutter/blob/main/android/app/build.gradle.kts). Flutter's own template signs with a debug key
+- **Native iOS:** one Xcode project next to `fastlane/`, with a shared scheme and a target that have the project's name
+- **Native Android:** a module named `app`, with a Gradle file that [reads the version and the signing key](https://github.com/clintmod/mobile-demo-android/blob/main/app/build.gradle.kts)
+
+To protect the app's repo and create its environments, run `mise run setup-app OWNER/APP flutter` here, with the job name from its `check.yml`.
+
+On an existing app, expect the first check to fail. It scans the whole git history for secrets, and every lockfile for known vulnerabilities.
+
+## Releasing
+
+```yaml
+# .github/workflows/release.yml in the app
+on:
+  push:
+    tags: ['v*'] # v1.0.1 releases version 1.0.1
+permissions:
+  contents: read
+jobs:
+  flutter: # or ios, with ios-release.yml, or android, with android-release.yml
+    uses: clintmod/mobile-workflows/.github/workflows/release.yml@<commit> # v3.1.0
+    permissions:
+      contents: write # writes down which build shipped, in a GitHub Release
+      id-token: write # signs the proof of origin
+      attestations: write
+    with:
+      upload-android: false # build and scan it, but don't send it. For a native app, it's upload: false
+    secrets:
+      MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+      # ...and the others below, each passed by name
+```
+
+Keep the release secrets in two GitHub environments, not in the repo's own secrets. Both should only allow `v*` tags, and `beta` should also ask for approval. Let only admins create those tags: git can tag any commit, and a tag is what unlocks the signing keys.
+
+**Create the environments before the first release.** GitHub makes a missing one by itself, with no approval and no limit on tags.
+
+| Secret | Environment | Needed for |
+|---|---|---|
+| `MATCH_PASSWORD` | signing | iOS |
+| `MATCH_GIT_PRIVATE_KEY` or `MATCH_GIT_BASIC_AUTHORIZATION` | signing | iOS: reading the certificates repo |
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | signing | Android |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (base64) | beta | TestFlight. Use a key with only the **Developer** role, which can upload a build but can't release it. A key that can also make certificates could sign and ship an app by itself |
+| `PLAY_JSON_KEY` | beta | Play |
+| `HIDE_FROM_LOGS` | signing | Optional. In a public repo, hides the name on the certificate from the logs. The signed app still contains it, so [delete those files](https://github.com/clintmod/mobile-demo-flutter/blob/main/.github/workflows/release.yml) after the upload |
+
+The Flutter app has a [full example](https://github.com/clintmod/mobile-demo-flutter/blob/main/.github/workflows/release.yml) and [setup steps](https://github.com/clintmod/mobile-demo-flutter/blob/main/docs/setup.md).
+
+## Sharing the lanes
+
+The lanes are a small gem in this repo. It brings Fastlane with it, so every app also gets the same Fastlane version.
+
+```ruby
+# Gemfile
+gem "mobile_lanes", git: "https://github.com/clintmod/mobile-workflows", tag: "v3.1.0"
+
+# fastlane/Fastfile
+require "mobile_lanes"
+import MobileLanes::FASTFILE
+```
+
+An app keeps only what's its own: its ID in `Appfile`, and where its certificates live in `Matchfile`. If one app needs something different, it replaces that lane with `override_lane` and still shares the rest.
+
+Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, because a mistake would reach every app.
+
+## What each file does
+
+| File | What it does |
+|---|---|
+| [flutter-check.yml](../.github/workflows/flutter-check.yml) | Format, analysis, sharded tests and a debug build of each platform |
+| [ios-check.yml](../.github/workflows/ios-check.yml) | Format, and the tests on a simulator |
+| [android-check.yml](../.github/workflows/android-check.yml) | Android lint, unit tests and a debug build |
+| [scan-source.yml](../.github/workflows/scan-source.yml) | Part of every check: secret, SAST and dependency scans, workflow linting, and a test that the app's Fastlane setup loads, plus its own `fastlane/Fastfile_test.rb` if it has one. The checks need no secrets, so they're safe on pull requests from forks |
+| [ios-release.yml](../.github/workflows/ios-release.yml) | A signed build, proof of origin, a MobSF scan of the finished app, approval, then TestFlight. Writes down the build number it shipped |
+| [android-release.yml](../.github/workflows/android-release.yml) | The same steps, ending in Play internal testing |
+| [release.yml](../.github/workflows/release.yml) | For Flutter: runs both of those with one build number |
+| [promote.yml](../.github/workflows/promote.yml) | Sends a build that testers approved to the App Store and Play. Never rebuilds |
+| [fastlane/Fastfile](../fastlane/Fastfile) | The `build`, `upload` and `promote` lanes for both platforms, which the workflows run |
+
+## What an app can run into
+
+- **One app ID, with no flavors or app extensions.** An app with those replaces the `build` lane with `override_lane`.
+- **An Android app whose version code is already higher than a timestamp can't switch to them.** Play refuses a lower number, and date-based codes like `2026122301` are higher.
+- **An App Store update needs "What's New" text,** in the app's `fastlane/metadata/en-US/release_notes.txt`.
+- **Gradle dependencies are only scanned if the app keeps a checksum list,** `android/gradle/verification-metadata.xml`. Flutter doesn't make one. The demo app shows how.
+- **MobSF scans the signed app, but it can't follow the Dart code inside it.** It does check the permissions, the app's settings, the native code and SDKs, and how the binaries were compiled. Flutter turns Dart into machine code, so insecure Dart has to be caught in the source. That's why Dart rules are on the list above.
+- **If this repo were private too, Bundler would need a token to install the lanes.** The workflows don't take one yet.
+- **It doesn't run on GitHub Enterprise Server.** `$/`, which reaches the actions in this repo, only works on github.com and Enterprise Cloud.
