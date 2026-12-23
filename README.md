@@ -2,7 +2,7 @@
 
 Reusable GitHub Actions pipelines for Flutter, native iOS and native Android apps. The platform team maintains one copy here, and each app points at a version.
 
-I've built mobile pipelines at Levi Strauss, Ally Bank and Flowcast, and this is how I'd set one up from scratch today.
+I've built mobile pipelines at Levi Strauss, Ally Bank and Flowcast, and this is how I'd set one up from scratch today. At Levi's, building 10 versions of the app one after another took about 8 hours. I got them running in parallel, and a cached build down to about 5 minutes.
 
 Three small example apps use them: [Flutter](https://github.com/clintmod/mobile-demo-flutter), [iOS](https://github.com/clintmod/mobile-demo-ios) and [Android](https://github.com/clintmod/mobile-demo-android). To see how an app connects, look at these files in the Flutter one:
 
@@ -19,18 +19,6 @@ Three small example apps use them: [Flutter](https://github.com/clintmod/mobile-
 | [Releasing](docs/releasing.md) | How releases and promotions work, and what to do when one fails |
 | [Decisions](docs/decisions.md) | What I chose, what it costs, and what's pinned |
 | [Roadmap](docs/roadmap.md) | What I'd add next, including an artifact store, a MobSF server and a signing service |
-
-## Where this comes from
-
-| What's here | Where I learned it |
-|---|---|
-| Shared pipelines | At Levi's I moved the iOS and Android builds onto reusable workflows. I ran the old and new pipelines side by side until we trusted the new one |
-| Parallel jobs and caching | At Levi's, 10 versions of the app built one after another took about 8 hours. I got them running in parallel, and a cached build down to about 5 minutes |
-| Build once, then promote | At Flowcast, merging to `main` sent the App Store the same build QA had tested. Nothing was rebuilt |
-| Timestamps as build numbers | I did this at Flowcast so parallel builds couldn't collide. At Levi's it replaced asking a server for the last number and adding one |
-| Scanning the finished app | At Levi's I had MobSF scan the real app before QA got it. A high finding failed the build |
-| Testing the Fastfile | I started this at Flowcast, then took it to Ally and Levi's |
-| Pinning everything | At Levi's, a hosted runner image changed underneath us and broke builds nobody had touched |
 
 ## How a release works
 

@@ -11,11 +11,11 @@ To set up an app's `release.yml`, see [using it](using-it.md#releasing).
 
 - **One pipeline per platform.** iOS and Android each have their own, with the same steps. A native app uses one. A Flutter app runs both side by side, with one version and one build number, so a problem on one side doesn't hold up the other.
 - **Only from `main`.** The first job stops if the tagged commit was never merged. The tag is the version, and a Flutter app's `pubspec.yaml` has to match it.
-- **Built once.** The file that was signed is the file that ships. Nothing is rebuilt after approval.
+- **Built once.** The file that was signed is the file that ships. Nothing is rebuilt after approval. I worked this way at Flowcast too: merging to `main` sent the App Store the same build QA had tested.
 - **Verified before upload.** The upload job checks that the file was built by this template, from this commit. A changed file stops the release.
-- **The finished app gets scanned.** MobSF opens the signed `.ipa` and `.aab`, so it sees what a source scan can't: what vendor SDKs add, the final permissions, how the binary was compiled. A high finding stops the release, except the missing signature MobSF always reports for an `.aab`. The build checks that one itself. The reports are saved with the run, so you can read them before you approve. To accept a finding, an app adds it to `mobsf-accepted.txt` with a reason. The source scan on pull requests has its own list, `.mobsf`.
+- **The finished app gets scanned.** MobSF opens the signed `.ipa` and `.aab`, so it sees what a source scan can't: what vendor SDKs add, the final permissions, how the binary was compiled. A high finding stops the release, except the missing signature MobSF always reports for an `.aab`. The build checks that one itself. The reports are saved with the run, so you can read them before you approve. At Levi's I had MobSF scan the real app before QA got it, and a high finding failed the build. To accept a finding, an app adds it to `mobsf-accepted.txt` with a reason. The source scan on pull requests has its own list, `.mobsf`.
 - **No job can both sign and ship.** Build jobs get the signing keys. Upload jobs get the store login. Scan jobs get neither. The jobs that hold a store login don't read any cache, because caches aren't signed and a build could have changed one.
-- **One build number for both platforms.** It's a timestamp, so it always goes up and nobody has to manage a counter.
+- **One build number for both platforms.** It's a timestamp, so it always goes up and nobody has to manage a counter. At Levi's it replaced asking a server for the last number and adding one.
 
 ## Promoting to production
 

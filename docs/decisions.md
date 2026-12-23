@@ -15,7 +15,7 @@
 
 ## What's pinned, and what isn't
 
-The aim is a hermetic build: only declared inputs, and nothing changes unless someone changes it. Hosted runners can't get all the way there, so this pins what it can.
+At Levi's, a hosted runner image changed underneath us and broke builds nobody had touched. So the aim here is a hermetic build: only declared inputs, and nothing changes unless someone changes it. Hosted runners can't get all the way there, so this pins what it can.
 
 | Input | How |
 |---|---|
