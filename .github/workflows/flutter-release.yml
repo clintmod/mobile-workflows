@@ -261,3 +261,21 @@ jobs:
         env:
           PLAY_JSON_KEY: ${{ secrets.PLAY_JSON_KEY }}
           PLAY_RELEASE_STATUS: ${{ inputs.play-release-status }}
+
+  # A promotion has to know which build this tag shipped, so write it down.
+  record:
+    if: ${{ !cancelled() && github.ref_type == 'tag' && (needs.ios-upload.result == 'success' || needs.android-upload.result == 'success') }}
+    needs: [version, ios-upload, android-upload]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - run: |
+          echo "$BUILD_NUMBER" > build-number.txt
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --generate-notes --notes "Build $BUILD_NUMBER"
+          gh release upload "$GITHUB_REF_NAME" build-number.txt --clobber
+        env:
+          BUILD_NUMBER: ${{ needs.version.outputs.build-number }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}

@@ -20,6 +20,8 @@ class FastfileTest < Test::Unit::TestCase
     ENV["BUILD_NUMBER"] = "1790000000"
     ENV["GITHUB_SHA"] = "abc1234"
     ENV["sigh_#{APP_ID}_appstore_team-id"] = "TEAM123456"
+    ENV["VERSION"] = "1.2.3"
+    ENV["ROLLOUT"] = "5"
     ENV.delete("PLAY_RELEASE_STATUS")
     $calls.clear
   end
@@ -65,6 +67,36 @@ class FastfileTest < Test::Unit::TestCase
     ENV["MATCH_PASSWORD"] = ""
     error = assert_raise(RuntimeError) { run_lane("ios build") }
     assert_equal "Missing: MATCH_PASSWORD", error.message
+    assert_empty $calls
+  end
+
+  def test_promoting_never_builds_signs_or_uploads_a_file
+    SIGNING.each { |name| ENV.delete(name) }
+    ["ios promote", "android promote"].each { |name| run_lane(name) }
+    assert_empty actions & %i[match build_app sh upload_to_testflight]
+    assert_empty $calls.flat_map { |call| call.last.keys } & %i[ipa aab apk]
+  end
+
+  # Without a number, build_number would make a new one up.
+  def test_promoting_needs_a_build_number
+    ENV.delete("BUILD_NUMBER")
+    ["ios promote", "android promote"].each do |name|
+      assert_raise_message(/Missing: .*BUILD_NUMBER/) { run_lane(name) }
+    end
+    assert_empty $calls
+  end
+
+  def test_rollout_is_from_1_to_100_percent
+    { "5" => "0.05", "100" => "1.0" }.each do |percent, fraction|
+      ENV["ROLLOUT"] = percent
+      run_lane("android promote")
+      assert_equal fraction, $calls.last.last[:rollout]
+    end
+    $calls.clear
+    ["0", "0.05", "101", "-5", "five"].each do |percent|
+      ENV["ROLLOUT"] = percent
+      assert_raise_message(/from 1 to 100/) { run_lane("android promote") }
+    end
     assert_empty $calls
   end
 

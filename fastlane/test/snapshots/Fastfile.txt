@@ -47,6 +47,23 @@ ios upload
     ipa: "build/app.ipa"
     skip_waiting_for_build_processing: true
 
+ios promote
+  app_store_connect_api_key
+    key_id: "fake ASC_KEY_ID"
+    issuer_id: "fake ASC_ISSUER_ID"
+    key_content: "fake ASC_KEY_P8"
+    is_key_content_base64: true
+  upload_to_app_store
+    app_version: "1.2.3"
+    build_number: "1790000000"
+    skip_binary_upload: true
+    skip_screenshots: true
+    submit_for_review: true
+    automatic_release: true
+    phased_release: true
+    precheck_include_in_app_purchases: false
+    force: true
+
 ios beta
   setup_ci
   match
@@ -104,6 +121,20 @@ android upload
     aab: "build/app.aab"
     json_key_data: "fake PLAY_JSON_KEY"
     release_status: "draft"
+    skip_upload_metadata: true
+    skip_upload_images: true
+    skip_upload_screenshots: true
+    skip_upload_changelogs: true
+
+android promote
+  upload_to_play_store
+    track: "internal"
+    track_promote_to: "production"
+    version_code: 1790000000
+    rollout: "0.05"
+    json_key_data: "fake PLAY_JSON_KEY"
+    skip_upload_apk: true
+    skip_upload_aab: true
     skip_upload_metadata: true
     skip_upload_images: true
     skip_upload_screenshots: true

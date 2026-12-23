@@ -3,6 +3,7 @@
 #
 #   build   signs, but can't upload
 #   upload  uploads, but can't sign
+#   promote releases a build that's already uploaded
 
 APP_ID = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
 UI.user_error!("Set app_identifier in fastlane/Appfile") if APP_ID.to_s.empty?
@@ -79,6 +80,25 @@ platform :ios do
     upload_to_testflight(ipa: "build/app.ipa", skip_waiting_for_build_processing: true)
   end
 
+  desc "Send a TestFlight build to App Review. Once approved, it goes out over 7 days"
+  lane :promote do
+    require_env!("VERSION", "BUILD_NUMBER")
+    use_api_key
+    # Don't add skip_metadata: it also skips phased_release, without saying so.
+    # Apple wants "What's New" text for every update: fastlane/metadata/en-US/release_notes.txt
+    upload_to_app_store(
+      app_version: ENV["VERSION"],
+      build_number: build_number,
+      skip_binary_upload: true,
+      skip_screenshots: true,
+      submit_for_review: true,
+      automatic_release: true,
+      phased_release: true,
+      precheck_include_in_app_purchases: false, # an API key can't check those
+      force: true # don't stop to show a preview
+    )
+  end
+
   desc "Build and upload in one go, for a laptop"
   lane :beta do
     build
@@ -104,6 +124,27 @@ platform :android do
       json_key_data: ENV["PLAY_JSON_KEY"],
       # Play only takes drafts until the app has been released once. Then use "completed".
       release_status: ENV.fetch("PLAY_RELEASE_STATUS", "draft"),
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+      skip_upload_changelogs: true
+    )
+  end
+
+  desc "Release a build from internal testing to ROLLOUT percent of users. Run it again to raise that"
+  lane :promote do
+    require_env!("BUILD_NUMBER", "PLAY_JSON_KEY", "ROLLOUT")
+    percent = Float(ENV["ROLLOUT"], exception: false)
+    # Fastlane reads 0 as everyone.
+    UI.user_error!("ROLLOUT has to be from 1 to 100, not #{ENV['ROLLOUT']}") unless percent&.between?(1, 100)
+    upload_to_play_store(
+      track: "internal",
+      track_promote_to: "production",
+      version_code: build_number.to_i,
+      rollout: (percent / 100).to_s,
+      json_key_data: ENV["PLAY_JSON_KEY"],
+      skip_upload_apk: true,
+      skip_upload_aab: true,
       skip_upload_metadata: true,
       skip_upload_images: true,
       skip_upload_screenshots: true,

@@ -1,0 +1,102 @@
+# Sends a build that testers approved to the public stores. It never builds: it finds the build
+# that the release of this tag put in beta, and tells the stores to release that one.
+#
+# Start it on a version tag. To raise the Play rollout, run it again with a bigger number.
+name: Flutter promote
+
+on:
+  workflow_call:
+    inputs:
+      ios:
+        type: boolean
+        default: true
+      android:
+        type: boolean
+        default: true
+      rollout:
+        description: Percent of Android users who get it, from 1 to 100. Apple sets its own pace, over 7 days
+        type: string
+        default: "5"
+    # Each app keeps these in an environment called "production".
+    secrets:
+      ASC_KEY_ID: { required: false }
+      ASC_ISSUER_ID: { required: false }
+      ASC_KEY_P8: { required: false }
+      PLAY_JSON_KEY: { required: false }
+
+permissions:
+  contents: read
+
+jobs:
+  find-build:
+    runs-on: ubuntu-26.04
+    outputs:
+      version: ${{ steps.find.outputs.version }}
+      build-number: ${{ steps.find.outputs.build-number }}
+    steps:
+      - id: find
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ $GITHUB_REF =~ ^refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || fail "Run this on a version tag, like v1.0.2, not on $GITHUB_REF_NAME."
+          version=${BASH_REMATCH[1]}
+          n=$(gh release download "$GITHUB_REF_NAME" --pattern build-number.txt --output -) || fail "$GITHUB_REF_NAME has no build in beta."
+          [[ $n =~ ^[0-9]+$ ]] || fail "The build number recorded for $GITHUB_REF_NAME isn't a number."
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build-number=$n" >> "$GITHUB_OUTPUT"
+          echo "Promoting **$version**, build **$n**" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+
+  ios-promote:
+    if: inputs.ios
+    needs: find-build
+    runs-on: ubuntu-26.04 # no Mac needed, because nothing is built or uploaded
+    timeout-minutes: 30
+    environment: production # waits here for a reviewer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          flutter: "false"
+      - run: bundle exec fastlane ios promote
+        env:
+          VERSION: ${{ needs.find-build.outputs.version }}
+          BUILD_NUMBER: ${{ needs.find-build.outputs.build-number }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+
+  android-promote:
+    if: inputs.android
+    needs: find-build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          flutter: "false"
+      - run: bundle exec fastlane android promote
+        env:
+          BUILD_NUMBER: ${{ needs.find-build.outputs.build-number }}
+          ROLLOUT: ${{ inputs.rollout }}
+          PLAY_JSON_KEY: ${{ secrets.PLAY_JSON_KEY }}
+
+  # So the releases page shows which version went to production last.
+  mark-latest:
+    if: ${{ !cancelled() && !failure() && (needs.ios-promote.result == 'success' || needs.android-promote.result == 'success') }}
+    needs: [ios-promote, android-promote]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - run: gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
