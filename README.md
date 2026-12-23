@@ -77,12 +77,21 @@ flowchart LR
 | A known vulnerability fails the check | It gets fixed or ruled out before merge | A new report can block a pull request that didn't cause it |
 | Debug builds on every pull request | Compile errors show up before merge | Two more jobs, one of them on a Mac |
 
-## Not included
+## What I'd add next
 
-- **Promotion to production.** Releases stop at the testing tracks.
-- **SAST for Dart.** The scan covers the native code and settings. `flutter analyze` checks the Dart code, but for bugs, not security.
-- **Dependency scans for Gradle.** They need a lockfile, and Flutter doesn't make one for Android.
-- **GitHub Enterprise Server.** `$/`, which reaches the actions in this repo, only works on github.com and Enterprise Cloud.
+In this order:
+
+1. **Security rules for Dart.** The SAST job covers the native code and settings, but mobsfscan has no Dart rules, and `flutter analyze` looks for bugs, not security holes. SonarQube and Snyk Code both have Dart rules, so I'd use whichever the company already pays for. Without either, I'd write a few Semgrep rules: certificate checks turned off, plain `http://` URLs, secrets passed in with `--dart-define`, tokens in `SharedPreferences`, and WebViews that run any JavaScript.
+2. **A look inside the signed app before upload.** The release proves where the file came from, not what's in it. I'd stop it if the app is debuggable, has the wrong ID or certificate, asks for a new permission, or grows too much.
+3. **A security scan of the workflows,** with zizmor: script injection, loose permissions, unpinned actions.
+4. **A launch test on a simulator and an emulator.** It catches a build that compiles but crashes on start. It's slow, so it would run before a release, not on every pull request.
+5. **An SBOM for each release,** signed the same way as the builds.
+
+## Limits
+
+- **Releases stop at the testing tracks.** Promotion to production isn't included.
+- **Gradle dependencies aren't scanned.** That needs a lockfile, and Flutter doesn't make one for Android.
+- **It doesn't run on GitHub Enterprise Server.** `$/`, which reaches the actions in this repo, only works on github.com and Enterprise Cloud.
 
 ## Releasing a new version
 
