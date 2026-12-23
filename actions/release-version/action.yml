@@ -1,0 +1,24 @@
+name: Check a release
+description: Stops a release that shouldn't happen, and gives the build its version and number. Check out the whole history first
+
+inputs:
+  build-number:
+    description: Leave empty to make one
+    default: ""
+
+outputs:
+  version:
+    value: ${{ steps.check.outputs.version }}
+  build-number:
+    value: ${{ steps.check.outputs.build-number }}
+
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/version.sh"'
+      env:
+        BUILD_NUMBER: ${{ inputs.build-number }}
+        GH_TOKEN: ${{ github.token }}
+        MAIN: ${{ github.event.repository.default_branch }}

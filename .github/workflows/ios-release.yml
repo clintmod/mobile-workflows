@@ -1,0 +1,169 @@
+# Builds, signs, scans and ships an iOS app. A native app calls this. A Flutter app calls release.yml,
+# which runs this and android-release.yml.
+#
+#   build    has the signing key, but no store login
+#   scan     has neither
+#   upload   has the store login, but no signing key
+#
+# So no single job can both sign an app and ship it.
+name: iOS release
+
+on:
+  workflow_call:
+    inputs:
+      upload:
+        description: Send the build to TestFlight
+        type: boolean
+        default: true
+      xcode:
+        description: Leave empty to use the version in the app's .xcode-version file
+        type: string
+        default: ""
+      build-number:
+        description: Only for release.yml, so both platforms get the same one. Leave it empty
+        type: string
+        default: ""
+    # Each app keeps these in two environments, "signing" and "beta".
+    secrets:
+      MATCH_PASSWORD: { required: false }
+      # How match reads the certificates repo. Use one: a read-only deploy key is the safer choice.
+      MATCH_GIT_PRIVATE_KEY: { required: false }
+      MATCH_GIT_BASIC_AUTHORIZATION: { required: false }
+      # For a public repo: GitHub blanks this text out of the logs. Signing prints the name on the
+      # certificate, and a personal Apple account puts its owner's full name there.
+      HIDE_FROM_LOGS: { required: false }
+      ASC_KEY_ID: { required: false }
+      ASC_ISSUER_ID: { required: false }
+      ASC_KEY_P8: { required: false }
+
+permissions:
+  contents: read
+
+# Caches aren't signed, and every job in a run shares them. So no job here can save one, and the
+# upload job can't read one either: a bad dependency in a build must not reach the store login.
+cache-mode: read
+
+jobs:
+  version:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build-number: ${{ steps.version.outputs.build-number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # needs the history of main
+          persist-credentials: false
+      - id: version
+        uses: $/actions/release-version
+        with:
+          build-number: ${{ inputs.build-number }}
+
+  build:
+    needs: version
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment:
+      name: signing
+      deployment: false # only holds the keys, so don't list it as a deployment
+    permissions:
+      contents: read
+      id-token: write # signs the attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          xcode: ${{ inputs.xcode }}
+      # So match can use SSH. The host keys come from GitHub's API, not from whoever answers.
+      - run: |
+          mkdir -p ~/.ssh
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' >> ~/.ssh/known_hosts
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: |
+          # Fastlane would use an empty value, so drop the one this app doesn't set.
+          [ -n "$MATCH_GIT_PRIVATE_KEY" ] || unset MATCH_GIT_PRIVATE_KEY
+          [ -n "$MATCH_GIT_BASIC_AUTHORIZATION" ] || unset MATCH_GIT_BASIC_AUTHORIZATION
+          bundle exec fastlane ios build
+        env:
+          BUILD_NUMBER: ${{ needs.version.outputs.build-number }}
+          VERSION: ${{ needs.version.outputs.version }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_PRIVATE_KEY }}
+          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+          HIDE_FROM_LOGS: ${{ secrets.HIDE_FROM_LOGS }} # reading it is what hides it
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: build/app.ipa
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios
+          path: build/app.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+  scan:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/scan-app
+        with:
+          artifact: ios
+          file: app.ipa
+
+  upload:
+    if: inputs.upload
+    needs: [build, scan]
+    runs-on: macos-26 # Apple's upload tool needs a Mac
+    timeout-minutes: 30
+    environment: beta # waits here for a reviewer
+    cache-mode: none
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          flutter: "false" # nothing is built here
+          xcode: ${{ inputs.xcode }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios
+          path: build
+      - name: Verify the file came from this template and this commit
+        run: >-
+          gh attestation verify build/app.ipa --repo "$GITHUB_REPOSITORY"
+          --signer-workflow clintmod/mobile-workflows/.github/workflows/ios-release.yml
+          --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: bundle exec fastlane ios upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+
+  # A promotion has to know which build this tag shipped, so write it down.
+  record:
+    if: github.ref_type == 'tag'
+    needs: [version, upload]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    concurrency: record-${{ github.ref }} # a Flutter app's two platforms can finish together
+    permissions:
+      contents: write
+    steps:
+      - uses: $/actions/record-build
+        with:
+          build-number: ${{ needs.version.outputs.build-number }}

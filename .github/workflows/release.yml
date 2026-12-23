@@ -1,11 +1,6 @@
-# Build once, prove where it came from, then ship that exact file.
-#
-#   build jobs   have the signing keys, but no store login
-#   scan jobs    have neither
-#   upload jobs  have the store login, but no signing keys
-#
-# So no single job can both sign an app and ship it. It works for Flutter, native iOS and native
-# Android apps: a Flutter app is one with a pubspec.yaml.
+# Releases a Flutter app: one version and one build number, for both stores. Each platform has its own
+# workflow, and this runs the two side by side. A native app calls ios-release.yml or
+# android-release.yml itself.
 name: Release
 
 on:
@@ -54,261 +49,54 @@ on:
 permissions:
   contents: read
 
-# Caches aren't signed, and every job in a run shares them. So no job here can save one, and the
-# upload jobs can't read one either: a bad dependency in a build must not reach the store login.
-cache-mode: read
+cache-mode: read # the two workflows below can lower this, but not raise it
 
 jobs:
-  version:
+  build-number:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       build-number: ${{ steps.make.outputs.build-number }}
-      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # needs the history of main
-          persist-credentials: false
-      # A tag can point at any commit, so check that this one was merged.
-      - run: |
-          git merge-base --is-ancestor "$GITHUB_SHA" "origin/$MAIN" || {
-            echo "::error::$GITHUB_REF_NAME isn't on $MAIN. Merge it first, then release."
-            exit 1
-          }
-        env:
-          MAIN: ${{ github.event.repository.default_branch }}
-      # The tag is the version. Flutter also keeps one in pubspec.yaml, so the two have to match.
-      - id: version
-        run: |
-          fail() { echo "::error::$1"; exit 1; }
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            [[ $GITHUB_REF_NAME =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || fail "$GITHUB_REF_NAME isn't a version, like v1.0.2."
-            version=${BASH_REMATCH[1]}
-          fi
-          if [ -f pubspec.yaml ]; then
-            pubspec=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml)
-            [ "${version:=$pubspec}" = "$pubspec" ] || fail "The tag is $GITHUB_REF_NAME, but pubspec.yaml says $pubspec."
-          fi
-          [ -n "${version:-}" ] || fail "Run this on a version tag. A native app gets its version from it."
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      # Building it again would make a second build with the same version, which nobody has tested.
-      - if: github.ref_type == 'tag'
-        run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "::error::$GITHUB_REF_NAME is already in beta. Raise the version to release again."
-            exit 1
-          fi
-        env:
-          GH_TOKEN: ${{ github.token }}
-      # Seconds since 1970: always goes up, fits both stores, and both platforms share it.
       - id: make
-        run: |
-          n=$(date -u +%s)
-          echo "build-number=$n" >> "$GITHUB_OUTPUT"
-          echo "Build number: **$n**" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "build-number=$(date -u +%s)" >> "$GITHUB_OUTPUT"
 
-  ios-build:
+  ios:
     if: inputs.ios
-    needs: version
-    runs-on: macos-26
-    timeout-minutes: 45
-    environment:
-      name: signing
-      deployment: false # only holds the keys, so don't list it as a deployment
+    needs: build-number
+    uses: $/.github/workflows/ios-release.yml
     permissions:
-      contents: read
+      contents: write # writes down which build shipped, in a GitHub Release
       id-token: write # signs the attestation
       attestations: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/actions/setup-mobile
-        with:
-          xcode: ${{ inputs.xcode }}
-      # So match can use SSH. The host keys come from GitHub's API, not from whoever answers.
-      - run: |
-          mkdir -p ~/.ssh
-          gh api meta --jq '.ssh_keys[] | "github.com " + .' >> ~/.ssh/known_hosts
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - run: |
-          # Fastlane would use an empty value, so drop the one this app doesn't set.
-          [ -n "$MATCH_GIT_PRIVATE_KEY" ] || unset MATCH_GIT_PRIVATE_KEY
-          [ -n "$MATCH_GIT_BASIC_AUTHORIZATION" ] || unset MATCH_GIT_BASIC_AUTHORIZATION
-          bundle exec fastlane ios build
-        env:
-          BUILD_NUMBER: ${{ needs.version.outputs.build-number }}
-          VERSION: ${{ needs.version.outputs.version }}
-          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
-          MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_PRIVATE_KEY }}
-          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
-          HIDE_FROM_LOGS: ${{ secrets.HIDE_FROM_LOGS }} # reading it is what hides it
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: build/app.ipa
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ios
-          path: build/app.ipa
-          if-no-files-found: error
-          retention-days: 14
+    with:
+      build-number: ${{ needs.build-number.outputs.build-number }}
+      upload: ${{ inputs.upload-ios }}
+      xcode: ${{ inputs.xcode }}
+    secrets:
+      MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+      MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_PRIVATE_KEY }}
+      MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+      HIDE_FROM_LOGS: ${{ secrets.HIDE_FROM_LOGS }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
 
-  android-build:
+  android:
     if: inputs.android
-    needs: version
-    runs-on: ubuntu-26.04
-    timeout-minutes: 45
-    environment:
-      name: signing
-      deployment: false # only holds the keys, so don't list it as a deployment
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/actions/setup-mobile
-        with:
-          java: "true"
-      - run: printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      - run: bundle exec fastlane android build
-        env:
-          BUILD_NUMBER: ${{ needs.version.outputs.build-number }}
-          VERSION: ${{ needs.version.outputs.version }}
-          KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: build/app.aab
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android
-          path: build/app.aab
-          if-no-files-found: error
-          retention-days: 14
-
-  ios-scan:
-    needs: ios-build
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/actions/scan-app
-        with:
-          artifact: ios
-          file: app.ipa
-
-  android-scan:
-    needs: android-build
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/actions/scan-app
-        with:
-          artifact: android
-          file: app.aab
-
-  ios-upload:
-    if: inputs.upload-ios
-    needs: [ios-build, ios-scan]
-    runs-on: macos-26 # Apple's upload tool needs a Mac
-    timeout-minutes: 30
-    environment: beta # waits here for a reviewer
-    cache-mode: none
-    permissions:
-      contents: read
-      attestations: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/actions/setup-mobile
-        with:
-          flutter: "false" # nothing is built here
-          xcode: ${{ inputs.xcode }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ios
-          path: build
-      - name: Verify the file came from this template and this commit
-        run: >-
-          gh attestation verify build/app.ipa --repo "$GITHUB_REPOSITORY"
-          --signer-workflow clintmod/mobile-workflows/.github/workflows/release.yml
-          --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - run: bundle exec fastlane ios upload
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-
-  android-upload:
-    if: inputs.upload-android
-    needs: [android-build, android-scan]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    environment: beta
-    cache-mode: none
-    permissions:
-      contents: read
-      attestations: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/actions/setup-mobile
-        with:
-          flutter: "false"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: android
-          path: build
-      - name: Verify the file came from this template and this commit
-        run: >-
-          gh attestation verify build/app.aab --repo "$GITHUB_REPOSITORY"
-          --signer-workflow clintmod/mobile-workflows/.github/workflows/release.yml
-          --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - run: bundle exec fastlane android upload
-        env:
-          PLAY_JSON_KEY: ${{ secrets.PLAY_JSON_KEY }}
-          PLAY_RELEASE_STATUS: ${{ inputs.play-release-status }}
-
-  # A promotion has to know which build this tag shipped, so write it down.
-  record:
-    if: ${{ !cancelled() && github.ref_type == 'tag' && (needs.ios-upload.result == 'success' || needs.android-upload.result == 'success') }}
-    needs: [version, ios-upload, android-upload]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    needs: build-number
+    uses: $/.github/workflows/android-release.yml
     permissions:
       contents: write
-    steps:
-      # In one step, so it works with immutable releases, where nobody can change the number later.
-      - run: |
-          echo "$BUILD_NUMBER" > build-number.txt
-          if recorded=$(gh release download "$GITHUB_REF_NAME" --pattern build-number.txt --output - 2>/dev/null); then
-            [ "$recorded" = "$BUILD_NUMBER" ] && exit 0 # one platform was retried
-            echo "::error::$GITHUB_REF_NAME already shipped build $recorded, not $BUILD_NUMBER."
-            exit 1
-          fi
-          gh release create "$GITHUB_REF_NAME" build-number.txt --verify-tag --prerelease \
-            --title "$GITHUB_REF_NAME" --generate-notes --notes "Build $BUILD_NUMBER"
-        env:
-          BUILD_NUMBER: ${{ needs.version.outputs.build-number }}
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
+      id-token: write
+      attestations: write
+    with:
+      build-number: ${{ needs.build-number.outputs.build-number }}
+      upload: ${{ inputs.upload-android }}
+      play-release-status: ${{ inputs.play-release-status }}
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      PLAY_JSON_KEY: ${{ secrets.PLAY_JSON_KEY }}

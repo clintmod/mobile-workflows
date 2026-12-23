@@ -1,0 +1,16 @@
+name: Record a build
+description: Writes down which build this tag shipped, in a GitHub Release. A promotion reads it later
+
+inputs:
+  build-number:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/record.sh"'
+      env:
+        BUILD_NUMBER: ${{ inputs.build-number }}
+        GH_REPO: ${{ github.repository }}
+        GH_TOKEN: ${{ github.token }}
