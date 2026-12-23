@@ -25,7 +25,7 @@ permissions:
   contents: read
 jobs:
   flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v1.5.0
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v2.0.0
 ```
 
 | Template | What it does |
@@ -45,7 +45,7 @@ permissions:
   contents: read
 jobs:
   flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-release.yml@<commit> # v1.5.0
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-release.yml@<commit> # v2.0.0
     permissions:
       contents: read
       id-token: write # signs the proof of origin
@@ -57,15 +57,16 @@ jobs:
       # ...and the others below, each passed by name
 ```
 
-Keep the secrets in two GitHub environments, not in the repo's own secrets. Both should only allow `v*` tags, and `store` should also ask for approval. Let only admins create those tags: git can tag any commit, and a tag is what unlocks the signing keys.
+Keep the secrets in two GitHub environments, not in the repo's own secrets. Both should only allow `v*` tags, and `beta` should also ask for approval. Let only admins create those tags: git can tag any commit, and a tag is what unlocks the signing keys.
 
 | Secret | Environment | Needed for |
 |---|---|---|
 | `MATCH_PASSWORD` | signing | iOS |
 | `MATCH_GIT_PRIVATE_KEY` or `MATCH_GIT_BASIC_AUTHORIZATION` | signing | iOS: reading the certificates repo |
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | signing | Android |
-| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (base64) | store | TestFlight |
-| `PLAY_JSON_KEY` | store | Play |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (base64) | beta | TestFlight |
+| `PLAY_JSON_KEY` | beta | Play |
+| `HIDE_FROM_LOGS` | signing | Optional. In a public repo, hides the name on the certificate from the logs. The signed app still contains it, so [delete those files](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/release.yml) after the upload |
 
 The demo app has a [full example](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/release.yml) and [setup steps](https://github.com/clintmod/mobile-demo-app/blob/main/docs/setup.md).
 
@@ -75,7 +76,7 @@ The lanes are a small gem in this repo. It brings Fastlane with it, so every app
 
 ```ruby
 # Gemfile
-gem "mobile_lanes", git: "https://github.com/clintmod/mobile-workflows", tag: "v1.6.0"
+gem "mobile_lanes", git: "https://github.com/clintmod/mobile-workflows", tag: "v2.0.0"
 
 # fastlane/Fastfile
 require "mobile_lanes"
@@ -106,7 +107,7 @@ flowchart TD
 |---|---|---|
 | Build steps are Fastlane lanes, not YAML | They run the same on a laptop, and moving to another CI is a small job | One more tool to know |
 | Apps get the lanes as a gem | `Gemfile.lock` pins the exact commit. Fastlane's own `import_from_git` can only pin a tag or a branch | Each app has two versions to keep in step, this gem and the pipelines. Both use the same tag |
-| Apps pin a commit, with the version in a comment | What ran yesterday runs today, and every update is a pull request that gets tested first | A fix waits until each app merges its Dependabot pull request. `@v1`, a tag that moves, is there for apps that want fixes right away |
+| Apps pin a commit, with the version in a comment | What ran yesterday runs today, and every update is a pull request that gets tested first | A fix waits until each app merges its Dependabot pull request. `@v2`, a tag that moves, is there for apps that want fixes right away |
 | Third-party actions are pinned to a commit | A hijacked tag can't change what runs here | Updates come as pull requests from Dependabot |
 | Apps require one check, named `passed` | Jobs can be added or renamed without touching each app's branch protection | You open the run to see which job failed |
 | A known vulnerability fails the check | It gets fixed or ruled out before merge | A new report can block a pull request that didn't cause it |
@@ -136,7 +137,7 @@ To close the last two, Android can build in a container pinned to a digest with 
 - **More checks on the signed app.** MobSF looks for security problems. I'd also stop a release that has the wrong ID or certificate, asks for a new permission, or grows too much.
 
 **Then**
-- **Production rollout.** Promote the build that testers approved, with no rebuild. Start with a small share of users, watch the crash rate, and stop if it climbs. At Ally we started Android at 5%. New features ship turned off, behind a flag, so turning one off again doesn't need a new build.
+- **Production rollout.** Promote the build that testers approved, with no rebuild, from a `production` environment with its own approval. Start with a small share of users, watch the crash rate, and stop if it climbs. At Ally we started Android at 5%. New features ship turned off, behind a flag, so turning one off again doesn't need a new build.
 - **A launch test on a simulator and an emulator.** It catches a build that compiles but crashes on start. It's slow, so it would run before a release, not on every pull request.
 - **Security rules for Dart.** mobsfscan has none, and `flutter analyze` looks for bugs, not security holes. SonarQube and Snyk Code both have Dart rules, so I'd use whichever the company already pays for. Without either, I'd write a few Semgrep rules: certificate checks turned off, plain `http://` URLs, secrets passed in with `--dart-define`, tokens in `SharedPreferences`, and WebViews that run any JavaScript.
 - **A security scan of the workflows,** with zizmor: script injection, loose permissions, unpinned actions.
@@ -156,9 +157,9 @@ To close the last two, Android can build in a container pinned to a digest with 
 ## Releasing a new version
 
 ```sh
-mise run release v1.4.0 notes.md
+mise run release v2.0.0 notes.md
 ```
 
-It tags the tip of `main`, never a branch, and only if the checks passed there. It also publishes the notes and moves `v1`. A rule on the repo stops anyone from moving or deleting an exact version.
+It tags the tip of `main`, never a branch, and only if the checks passed there. It also publishes the notes and moves `v2`. A rule on the repo stops anyone from moving or deleting an exact version.
 
-A change that makes apps edit their files is a new major version, `v2`.
+A change that makes apps edit their files or settings is a new major version. `v2` was one: it renamed the `store` environment to `beta`.
