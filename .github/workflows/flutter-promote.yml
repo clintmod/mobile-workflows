@@ -27,9 +27,12 @@ on:
 permissions:
   contents: read
 
+cache-mode: none # these jobs hold the store logins, and caches aren't signed
+
 jobs:
   find-build:
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.find.outputs.version }}
       build-number: ${{ steps.find.outputs.build-number }}
@@ -84,6 +87,7 @@ jobs:
           flutter: "false"
       - run: bundle exec fastlane android promote
         env:
+          VERSION: ${{ needs.find-build.outputs.version }}
           BUILD_NUMBER: ${{ needs.find-build.outputs.build-number }}
           ROLLOUT: ${{ inputs.rollout }}
           PLAY_JSON_KEY: ${{ secrets.PLAY_JSON_KEY }}
@@ -93,6 +97,7 @@ jobs:
     if: ${{ !cancelled() && !failure() && (needs.ios-promote.result == 'success' || needs.android-promote.result == 'success') }}
     needs: [ios-promote, android-promote]
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:

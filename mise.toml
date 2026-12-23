@@ -13,13 +13,17 @@ run = ["bundle install --quiet", "bundle exec ruby fastlane/test/Fastfile_test.r
 [tasks.check]
 description = "Lint the workflows and scripts, and test the lanes"
 depends = ["test"]
-run = ["actionlint -ignore 'specifying action \"\\$/'", "shellcheck scripts/*.sh actions/*/*.sh"]
+run = ["actionlint -ignore 'specifying action \"\\$/' -ignore 'unexpected key \"cache-mode\"'", "shellcheck scripts/*.sh actions/*/*.sh"]
 
 [tasks.release]
-description = "Publish a version from main. Usage: mise run release v1.4.0 notes.md"
+description = "Publish a version from main. Usage: mise run release v1.2.3 notes.md"
 usage = '''
-arg "<version>" help="The new version, like v1.4.0"
+arg "<version>" help="The new version, like v1.2.3"
 arg "<notes>" help="A file with the release notes"
 '''
 confirm = "Tag the tip of main and publish it? Apps on the major tag get it on their next run."
 run = 'scripts/release.sh "${usage_version}" "${usage_notes}"'
+
+[tasks.github]
+description = "Protect main and the version tags on GitHub"
+run = "scripts/github-setup.sh"

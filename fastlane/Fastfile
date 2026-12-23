@@ -5,8 +5,12 @@
 #   upload  uploads, but can't sign
 #   promote releases a build that's already uploaded
 
-APP_ID = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
-UI.user_error!("Set app_identifier in fastlane/Appfile") if APP_ID.to_s.empty?
+# Read when a lane needs it, so an Android app doesn't have to set it.
+def app_id
+  id = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier).to_s
+  UI.user_error!("Set app_identifier in fastlane/Appfile") if id.empty?
+  id
+end
 
 # CI makes the number once and passes it in, so iOS and Android match.
 def build_number
@@ -39,6 +43,18 @@ def use_api_key
   )
 end
 
+# Flutter's template signs with a debug key unless the app's Gradle file says otherwise, and
+# nothing complains until Play refuses the file.
+def check_upload_key(aab)
+  signed = sh("keytool", "-printcert", "-rfc", "-jarfile", aab, log: false)
+  ours = sh("keytool", "-exportcert", "-rfc", "-keystore", ENV["KEYSTORE_PATH"], "-alias", ENV["KEY_ALIAS"],
+            "-storepass:env", "KEYSTORE_PASSWORD", log: false)
+  certificate = /-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----/m
+  return if signed[certificate] && signed[certificate].split == ours[certificate].to_s.split
+
+  UI.user_error!("The app isn't signed with your upload key. Does android/app/build.gradle.kts read KEYSTORE_PATH?")
+end
+
 platform :ios do
   desc "Make the certificate and profile, or fetch them if they exist. For a laptop: CI only reads them"
   lane :certificates do
@@ -51,7 +67,7 @@ platform :ios do
   lane :build do
     require_env!("MATCH_PASSWORD")
     setup_ci # temporary keychain, so signing can't hang on a password prompt. CI only
-    match(type: "appstore", readonly: is_ci)
+    match(type: "appstore", readonly: true) # only the certificates lane may make new ones
 
     # CI needs manual signing. This edits the Xcode project, so don't commit that change.
     update_code_signing_settings(
@@ -59,9 +75,9 @@ platform :ios do
       targets: ["Runner"],
       build_configurations: ["Release"],
       use_automatic_signing: false,
-      team_id: ENV["sigh_#{APP_ID}_appstore_team-id"], # match sets this
+      team_id: ENV["sigh_#{app_id}_appstore_team-id"], # match sets this
       code_sign_identity: "Apple Distribution",
-      profile_name: lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING][APP_ID]
+      profile_name: lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING][app_id]
     )
 
     flutter_build("ios", "--config-only", "--no-codesign") # writes the version for Xcode
@@ -113,6 +129,7 @@ platform :android do
     require_env!("KEYSTORE_PATH", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
     flutter_build("appbundle")
     FileUtils.cp("../build/app/outputs/bundle/release/app-release.aab", "../build/app.aab")
+    check_upload_key("../build/app.aab")
   end
 
   desc "Send build/app.aab to Play internal testing"
@@ -133,13 +150,17 @@ platform :android do
 
   desc "Release a build from internal testing to ROLLOUT percent of users. Run it again to raise that"
   lane :promote do
-    require_env!("BUILD_NUMBER", "PLAY_JSON_KEY", "ROLLOUT")
+    require_env!("VERSION", "BUILD_NUMBER", "PLAY_JSON_KEY", "ROLLOUT")
     percent = Float(ENV["ROLLOUT"], exception: false)
     # Fastlane reads 0 as everyone.
     UI.user_error!("ROLLOUT has to be from 1 to 100, not #{ENV['ROLLOUT']}") unless percent&.between?(1, 100)
     upload_to_play_store(
       track: "internal",
       track_promote_to: "production",
+      # Without this, Fastlane looks for the build in internal testing, and Play only lists the newest
+      # one there. The release recorded this number after its upload, so it doesn't need looking up.
+      track_promote_force: true,
+      version_name: ENV["VERSION"],
       version_code: build_number.to_i,
       rollout: (percent / 100).to_s,
       json_key_data: ENV["PLAY_JSON_KEY"],
