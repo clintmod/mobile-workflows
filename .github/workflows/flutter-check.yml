@@ -41,7 +41,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+      # actionlint 1.7.12 doesn't know these two settings yet.
+      - run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          -color -ignore 'unexpected key "queue"' -ignore 'unexpected key "cache-mode"'
 
   # SAST for the native side: Kotlin, Swift, the Android manifest and Info.plist. It has no
   # Dart rules. An app can ignore a rule, and say why, in its .mobsf file.
