@@ -1,0 +1,113 @@
+# The lanes every app shares. An app imports this file and keeps only its Appfile and Matchfile.
+# The work lives here, not in the CI files, so it runs the same on a laptop and on any CI.
+#
+#   build   signs, but can't upload
+#   upload  uploads, but can't sign
+
+APP_ID = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
+UI.user_error!("Set app_identifier in fastlane/Appfile") if APP_ID.to_s.empty?
+
+# CI makes the number once and passes it in, so iOS and Android match.
+def build_number
+  @build_number ||= ENV["BUILD_NUMBER"] || Time.now.to_i.to_s
+end
+
+# Fail in the first second, not after a 20-minute build.
+def require_env!(*names)
+  missing = names.select { |name| ENV[name].to_s.empty? }
+  UI.user_error!("Missing: #{missing.join(', ')}") unless missing.empty?
+end
+
+# Fastlane runs shell commands from ./fastlane, so step up to the app first.
+def flutter_build(*args)
+  commit = ENV["GITHUB_SHA"] || last_git_commit[:commit_hash]
+  Dir.chdir("..") do
+    sh("flutter", "build", *args, "--release", "--build-number=#{build_number}",
+       "--dart-define=BUILD_NUMBER=#{build_number}", "--dart-define=GIT_SHA=#{commit}")
+  end
+end
+
+# An API key instead of an Apple ID: no password, no two-factor code. Later steps pick it up.
+def use_api_key
+  require_env!("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8")
+  app_store_connect_api_key(
+    key_id: ENV["ASC_KEY_ID"],
+    issuer_id: ENV["ASC_ISSUER_ID"],
+    key_content: ENV["ASC_KEY_P8"],
+    is_key_content_base64: true
+  )
+end
+
+platform :ios do
+  desc "Make the certificate and profile, or fetch them if they exist. For a laptop: CI only reads them"
+  lane :certificates do
+    require_env!("MATCH_PASSWORD")
+    use_api_key
+    match(type: "appstore")
+  end
+
+  desc "Build and sign build/app.ipa"
+  lane :build do
+    require_env!("MATCH_PASSWORD")
+    setup_ci # temporary keychain, so signing can't hang on a password prompt. CI only
+    match(type: "appstore", readonly: is_ci)
+
+    # CI needs manual signing. This edits the Xcode project, so don't commit that change.
+    update_code_signing_settings(
+      path: "ios/Runner.xcodeproj",
+      targets: ["Runner"],
+      build_configurations: ["Release"],
+      use_automatic_signing: false,
+      team_id: ENV["sigh_#{APP_ID}_appstore_team-id"], # match sets this
+      code_sign_identity: "Apple Distribution",
+      profile_name: lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING][APP_ID]
+    )
+
+    flutter_build("ios", "--config-only", "--no-codesign") # writes the version for Xcode
+    build_app(
+      workspace: "ios/Runner.xcworkspace",
+      scheme: "Runner",
+      export_method: "app-store",
+      output_directory: "build",
+      output_name: "app.ipa"
+    )
+  end
+
+  desc "Send build/app.ipa to TestFlight"
+  lane :upload do
+    use_api_key
+    upload_to_testflight(ipa: "build/app.ipa", skip_waiting_for_build_processing: true)
+  end
+
+  desc "Build and upload in one go, for a laptop"
+  lane :beta do
+    build
+    upload
+  end
+end
+
+platform :android do
+  desc "Build and sign build/app.aab"
+  lane :build do
+    # android/app/build.gradle.kts reads these
+    require_env!("KEYSTORE_PATH", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
+    flutter_build("appbundle")
+    FileUtils.cp("../build/app/outputs/bundle/release/app-release.aab", "../build/app.aab")
+  end
+
+  desc "Send build/app.aab to Play internal testing"
+  lane :upload do
+    require_env!("PLAY_JSON_KEY")
+    upload_to_play_store(
+      track: "internal",
+      aab: "build/app.aab",
+      json_key_data: ENV["PLAY_JSON_KEY"],
+      # Play only takes drafts until the app has been released once. Then use "completed".
+      release_status: ENV.fetch("PLAY_RELEASE_STATUS", "draft"),
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+      skip_upload_changelogs: true
+    )
+  end
+end

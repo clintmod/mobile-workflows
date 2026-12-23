@@ -7,3 +7,7 @@ updates:
     groups:
       actions:
         patterns: ["*"] # one pull request a week, not eight
+  - package-ecosystem: bundler # Fastlane, for every app
+    directory: /fastlane
+    schedule:
+      interval: weekly

@@ -1,11 +1,18 @@
 # Tools and tasks for a laptop. `mise install` gets the tools, `mise tasks` lists the tasks.
 
 [tools]
+ruby = "3.4.13" # CI reads this line too
 actionlint = "1.7.12" # same as .github/workflows/test.yml
 shellcheck = "0.12.0"
 
+[tasks.test]
+description = "Run every Fastlane lane against stubs"
+env = { BUNDLE_GEMFILE = "fastlane/Gemfile" }
+run = ["bundle install --quiet", "bundle exec ruby fastlane/test/Fastfile_test.rb"]
+
 [tasks.check]
-description = "Lint the workflows and scripts"
+description = "Lint the workflows and scripts, and test the lanes"
+depends = ["test"]
 run = ["actionlint -ignore 'specifying action \"\\$/'", "shellcheck scripts/*.sh actions/*/*.sh"]
 
 [tasks.release]

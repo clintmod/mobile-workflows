@@ -30,8 +30,9 @@ jobs:
 
 | Template | What it does |
 |---|---|
-| [flutter-check.yml](.github/workflows/flutter-check.yml) | Secret, SAST and dependency scans, workflow linting, format, analysis, sharded tests, the app's `fastlane/Fastfile_test.rb` if it has one, and a debug build of each platform. Needs no secrets, so it's safe on pull requests from forks |
+| [flutter-check.yml](.github/workflows/flutter-check.yml) | Secret, SAST and dependency scans, workflow linting, format, analysis, sharded tests, a check that the app's Fastlane setup loads (plus its own `fastlane/Fastfile_test.rb`, if it has one), and a debug build of each platform. Needs no secrets, so it's safe on pull requests from forks |
 | [flutter-release.yml](.github/workflows/flutter-release.yml) | Signed builds, proof of origin, a MobSF scan of the finished apps, approval, then TestFlight and Play internal testing |
+| [fastlane/Fastfile](fastlane/Fastfile) | The `build` and `upload` lanes for both platforms, which the release runs |
 
 ## Calling the release
 
@@ -66,7 +67,24 @@ Keep the secrets in two GitHub environments, not in the repo's own secrets. Both
 | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (base64) | store | TestFlight |
 | `PLAY_JSON_KEY` | store | Play |
 
-The app's Fastfile needs `build` and `upload` lanes for each platform. The demo app has a [full example](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/release.yml) and [setup steps](https://github.com/clintmod/mobile-demo-app/blob/main/docs/setup.md).
+The demo app has a [full example](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/release.yml) and [setup steps](https://github.com/clintmod/mobile-demo-app/blob/main/docs/setup.md).
+
+## Sharing the lanes
+
+The lanes are a small gem in this repo. It brings Fastlane with it, so every app also gets the same Fastlane version.
+
+```ruby
+# Gemfile
+gem "mobile_lanes", git: "https://github.com/clintmod/mobile-workflows", tag: "v1.6.0"
+
+# fastlane/Fastfile
+require "mobile_lanes"
+import MobileLanes::FASTFILE
+```
+
+An app keeps only what's its own: its ID in `Appfile`, and where its certificates live in `Matchfile`. If one app needs something different, it replaces that lane with `override_lane` and still shares the rest.
+
+Every lane is [tested against stubs](fastlane/test/Fastfile_test.rb) here, because a mistake would reach every app.
 
 ## How a release works
 
@@ -86,7 +104,8 @@ flowchart TD
 
 | Choice | Why | The cost |
 |---|---|---|
-| Build steps live in each app's Fastfile, not in the YAML | They run the same on a laptop, and moving to another CI is a small job | A little repetition between apps, until the lanes are shared too (see [what I'd add next](#what-id-add-next)) |
+| Build steps are Fastlane lanes, not YAML | They run the same on a laptop, and moving to another CI is a small job | One more tool to know |
+| Apps get the lanes as a gem | `Gemfile.lock` pins the exact commit. Fastlane's own `import_from_git` can only pin a tag or a branch | Each app has two versions to keep in step, this gem and the pipelines. Both use the same tag |
 | Apps pin a commit, with the version in a comment | What ran yesterday runs today, and every update is a pull request that gets tested first | A fix waits until each app merges its Dependabot pull request. `@v1`, a tag that moves, is there for apps that want fixes right away |
 | Third-party actions are pinned to a commit | A hijacked tag can't change what runs here | Updates come as pull requests from Dependabot |
 | Apps require one check, named `passed` | Jobs can be added or renamed without touching each app's branch protection | You open the run to see which job failed |
@@ -103,6 +122,7 @@ The aim is a hermetic build: only declared inputs, and nothing changes unless so
 | Ruby, Flutter, Xcode, Gradle | Exact version, kept in the app: `mise.toml` or `.ruby-version`, `pubspec.yaml`, `.xcode-version`, and the Gradle wrapper, which also has a checksum |
 | Java | Exact version, kept here. An app's `mise.toml` has to match it by hand |
 | Dart packages, gems, Android libraries | Exact version and checksum, kept in the app |
+| The shared lanes, and Fastlane itself | Commit, in the app's `Gemfile.lock` |
 | Runner | OS version only. GitHub still updates what's inside it |
 | Network | **Open.** A build can still download something nobody declared |
 
@@ -122,7 +142,6 @@ To close the last two, Android can build in a container pinned to a digest with 
 - **A security scan of the workflows,** with zizmor: script injection, loose permissions, unpinned actions.
 
 **When there are more apps**
-- **Shared Fastlane lanes,** from about three apps. They'd live in a small gem in this repo, and each app's Fastfile would import them and keep only its own settings. A gem, because `Gemfile.lock` pins it to a commit. Fastlane's own `import_from_git` can only pin a tag or a branch. The Fastfile tests would move here too, since a bad change could reach every app.
 - **Pipeline metrics:** build time, failure rate, flaky tests, and time spent waiting for a Mac. They show what to fix next.
 - **An SBOM for each release,** signed the same way as the builds.
 
@@ -131,6 +150,7 @@ To close the last two, Android can build in a container pinned to a digest with 
 - **Releases stop at the testing tracks.** Promotion to production isn't included.
 - **Gradle dependencies are only scanned if the app keeps a checksum list,** `android/gradle/verification-metadata.xml`. Flutter doesn't make one. The demo app shows how.
 - **MobSF scans the signed app, but it can't follow the Dart code inside it.** It does check the permissions, the app's settings, the native code and SDKs, and how the binaries were compiled. Flutter turns Dart into machine code, so insecure Dart has to be caught in the source. That's why Dart rules are on the list above.
+- **In a private repo, apps need a read-only token to install the lanes.** GitHub can share private workflows inside a company, but Bundler has to log in.
 - **It doesn't run on GitHub Enterprise Server.** `$/`, which reaches the actions in this repo, only works on github.com and Enterprise Cloud.
 
 ## Releasing a new version

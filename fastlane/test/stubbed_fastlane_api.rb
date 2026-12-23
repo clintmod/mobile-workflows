@@ -1,0 +1,47 @@
+# Stands in for Fastlane so the Fastfile can run without building or uploading anything.
+# Each action writes down how it was called. An action that isn't listed here is an error,
+# so a mistyped name fails the test.
+require "fileutils"
+
+$calls = [] # [lane, action, positional arguments, options]
+$lanes = {}
+
+module UI
+  def self.user_error!(message) = raise(message)
+end
+
+module SharedValues
+  MATCH_PROVISIONING_PROFILE_MAPPING = :match_profiles
+end
+
+ACTIONS = %i[
+  app_store_connect_api_key build_app match setup_ci sh
+  update_code_signing_settings upload_to_play_store upload_to_testflight
+].freeze
+
+# Only on the object the Fastfile runs in. On every object, `match` breaks Ruby's option parser.
+ACTIONS.each do |action|
+  define_singleton_method(action) { |*args, **options| $calls << [$lane, action, args, options] }
+end
+
+def FileUtils.cp(from, to) = $calls << [$lane, :cp, [from, to], {}]
+
+def desc(_text) = nil
+def is_ci = true
+def lane_context = { match_profiles: Hash.new { |_, app_id| "match AppStore #{app_id}" } }
+
+def platform(name)
+  $platform = name
+  yield
+end
+
+# Lanes are kept until a test runs them. One lane can call another like a method.
+def lane(name, &block)
+  $lanes["#{$platform} #{name}"] = block
+  define_singleton_method(name) { $lanes.fetch("#{$lane.split.first} #{name}").call }
+end
+
+def run_lane(name)
+  $lane = name
+  Dir.chdir(__dir__) { $lanes.fetch(name).call } # Fastlane runs lanes from this folder
+end
