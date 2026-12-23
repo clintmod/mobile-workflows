@@ -29,7 +29,7 @@ The app needs these first:
 
 To protect the app's repo and create its environments, run `mise run setup-app OWNER/APP flutter` here, with the job name from its `check.yml`.
 
-On an existing app, expect the first check to fail. It scans the whole git history for secrets, and every lockfile for known vulnerabilities.
+On an existing app, expect the first check to fail. It scans the whole git history for secrets, and every lockfile for known vulnerabilities. Keep the old pipeline running next to this one until you trust it. That's how I moved the iOS and Android builds at Levi's.
 
 ## Releasing
 
@@ -84,7 +84,7 @@ import MobileLanes::FASTFILE
 
 An app keeps only what's its own: its ID in `Appfile`, and where its certificates live in `Matchfile`. If one app needs something different, it replaces that lane with `override_lane` and still shares the rest.
 
-Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, because a mistake would reach every app.
+Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, because a mistake would reach every app. I started testing Fastfiles at Flowcast, then took it to Ally and Levi's.
 
 ## What each file does
 
