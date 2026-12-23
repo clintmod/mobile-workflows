@@ -88,7 +88,8 @@ The aim is a hermetic build: only declared inputs, and nothing changes unless so
 | Input | How |
 |---|---|
 | Actions, these templates, scanner images | Commit or digest |
-| Ruby, Java, Flutter, Xcode, Gradle | Exact version. Gradle also has a checksum |
+| Ruby, Flutter, Xcode, Gradle | Exact version, kept in the app: `mise.toml` or `.ruby-version`, `pubspec.yaml`, `.xcode-version`, and the Gradle wrapper, which also has a checksum |
+| Java | Exact version, kept here. An app's `mise.toml` has to match it by hand |
 | Dart packages, gems, Android libraries | Exact version and checksum, kept in the app |
 | Runner | OS version only. GitHub still updates what's inside it |
 | Network | **Open.** A build can still download something nobody declared |
@@ -97,14 +98,21 @@ To close the last two, Android can build in a container pinned to a digest with 
 
 ## What I'd add next
 
-In this order:
+**Next**
+- **Release notes,** built from the titles of the merged pull requests. They'd go to TestFlight's "What to Test", to Play, and to a GitHub Release made after the upload succeeds, so that page lists only what really shipped.
+- **Crash symbols,** saved with every release and sent to the crash tool. Without them a production crash can be unreadable, and they can't always be recreated later.
+- **More checks on the signed app.** MobSF looks for security problems. I'd also stop a release that has the wrong ID or certificate, asks for a new permission, or grows too much.
 
-1. **Security rules for Dart.** The SAST job covers the native code and settings, but mobsfscan has no Dart rules, and `flutter analyze` looks for bugs, not security holes. SonarQube and Snyk Code both have Dart rules, so I'd use whichever the company already pays for. Without either, I'd write a few Semgrep rules: certificate checks turned off, plain `http://` URLs, secrets passed in with `--dart-define`, tokens in `SharedPreferences`, and WebViews that run any JavaScript.
-2. **More checks on the signed app.** MobSF looks for security problems. I'd also stop a release that has the wrong ID or certificate, asks for a new permission, or grows too much.
-3. **A security scan of the workflows,** with zizmor: script injection, loose permissions, unpinned actions.
-4. **A launch test on a simulator and an emulator.** It catches a build that compiles but crashes on start. It's slow, so it would run before a release, not on every pull request.
-5. **An SBOM for each release,** signed the same way as the builds.
-6. **Shared Fastlane lanes,** once there are about three apps. They'd live in a small gem in this repo, and each app's Fastfile would import them and keep only its own settings. A gem, because `Gemfile.lock` pins it to a commit. Fastlane's own `import_from_git` can only pin a tag or a branch. The Fastfile tests would move here too, since a bad change could reach every app.
+**Then**
+- **Production rollout.** Promote the build that testers approved, with no rebuild. Start with a small share of users, watch the crash rate, and stop if it climbs. New features ship turned off, behind a flag, so turning one off again doesn't need a new build.
+- **A launch test on a simulator and an emulator.** It catches a build that compiles but crashes on start. It's slow, so it would run before a release, not on every pull request.
+- **Security rules for Dart.** mobsfscan has none, and `flutter analyze` looks for bugs, not security holes. SonarQube and Snyk Code both have Dart rules, so I'd use whichever the company already pays for. Without either, I'd write a few Semgrep rules: certificate checks turned off, plain `http://` URLs, secrets passed in with `--dart-define`, tokens in `SharedPreferences`, and WebViews that run any JavaScript.
+- **A security scan of the workflows,** with zizmor: script injection, loose permissions, unpinned actions.
+
+**When there are more apps**
+- **Shared Fastlane lanes,** from about three apps. They'd live in a small gem in this repo, and each app's Fastfile would import them and keep only its own settings. A gem, because `Gemfile.lock` pins it to a commit. Fastlane's own `import_from_git` can only pin a tag or a branch. The Fastfile tests would move here too, since a bad change could reach every app.
+- **Pipeline metrics:** build time, failure rate, flaky tests, and time spent waiting for a Mac. They show what to fix next.
+- **An SBOM for each release,** signed the same way as the builds.
 
 ## Limits
 
