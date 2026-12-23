@@ -29,6 +29,8 @@ on:
     # Each app keeps these in two environments, "signing" and "store".
     secrets:
       MATCH_PASSWORD: { required: false }
+      # How match reads the certificates repo. Use one: a read-only deploy key is the safer choice.
+      MATCH_GIT_PRIVATE_KEY: { required: false }
       MATCH_GIT_BASIC_AUTHORIZATION: { required: false }
       ANDROID_KEYSTORE_BASE64: { required: false }
       ANDROID_KEYSTORE_PASSWORD: { required: false }
@@ -72,10 +74,21 @@ jobs:
       - uses: $/actions/setup-mobile
         with:
           xcode: ${{ inputs.xcode }}
-      - run: bundle exec fastlane ios build
+      # So match can use SSH. The host keys come from GitHub's API, not from whoever answers.
+      - run: |
+          mkdir -p ~/.ssh
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' >> ~/.ssh/known_hosts
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: |
+          # Fastlane would use an empty value, so drop the one this app doesn't set.
+          [ -n "$MATCH_GIT_PRIVATE_KEY" ] || unset MATCH_GIT_PRIVATE_KEY
+          [ -n "$MATCH_GIT_BASIC_AUTHORIZATION" ] || unset MATCH_GIT_BASIC_AUTHORIZATION
+          bundle exec fastlane ios build
         env:
           BUILD_NUMBER: ${{ needs.version.outputs.build-number }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_GIT_PRIVATE_KEY: ${{ secrets.MATCH_GIT_PRIVATE_KEY }}
           MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
