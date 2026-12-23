@@ -12,7 +12,10 @@ For promoting a build to production, see [releasing](releasing.md).
 
 ```yaml
 # .github/workflows/check.yml in the app
-on: pull_request
+on:
+  pull_request:
+  push:
+    branches: [main] # fills the caches, and a release needs a passing check here
 permissions:
   contents: read
 jobs:
@@ -24,7 +27,7 @@ The app needs these first:
 
 - **Any app:** a Ruby version, in `mise.toml` or `.ruby-version`. `Gemfile` and `Gemfile.lock`. `fastlane/Fastfile` and `Appfile`, and for iOS a `Matchfile`, like [these](https://github.com/clintmod/mobile-demo-flutter/tree/main/fastlane)
 - **Flutter:** an exact Flutter version in `pubspec.yaml`, under `environment: flutter:`, and a committed `pubspec.lock`. For Android, a Gradle file that [signs with the key the pipeline passes in](https://github.com/clintmod/mobile-demo-flutter/blob/main/android/app/build.gradle.kts). Flutter's own template signs with a debug key
-- **Native iOS:** one Xcode project next to `fastlane/`, with a shared scheme and a target that have the project's name
+- **Native iOS:** one Xcode project next to `fastlane/`, with a shared scheme and a target that have the project's name. Its version has to come from the `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` build settings, which is how Xcode sets up a new project. The pipeline passes those in, and numbers typed into `Info.plist` would ignore them
 - **Native Android:** a module named `app`, with a Gradle file that [reads the version and the signing key](https://github.com/clintmod/mobile-demo-android/blob/main/app/build.gradle.kts)
 
 To protect the app's repo and create its environments, run `mise run setup-app OWNER/APP flutter` here, with the job name from its `check.yml`.
@@ -102,10 +105,11 @@ Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, be
 
 ## What an app can run into
 
+- **CocoaPods only works if `Pods/` is committed.** The lanes build the workspace, but nothing runs `pod install` yet.
 - **One app ID, with no flavors or app extensions.** An app with those replaces the `build` lane with `override_lane`.
 - **An Android app whose version code is already higher than a timestamp can't switch to them.** Play refuses a lower number, and date-based codes like `2026122301` are higher.
 - **An App Store update needs "What's New" text,** in the app's `fastlane/metadata/en-US/release_notes.txt`.
 - **Gradle dependencies are only scanned if the app keeps a checksum list,** `android/gradle/verification-metadata.xml`. Flutter doesn't make one. The demo app shows how.
-- **MobSF scans the signed app, but it can't follow the Dart code inside it.** It does check the permissions, the app's settings, the native code and SDKs, and how the binaries were compiled. Flutter turns Dart into machine code, so insecure Dart has to be caught in the source. That's why Dart rules are on the list above.
+- **MobSF scans the signed app, but it can't follow the Dart code inside it.** It does check the permissions, the app's settings, the native code and SDKs, and how the binaries were compiled. Flutter turns Dart into machine code, so insecure Dart has to be caught in the source. That's why Dart rules are on the [roadmap](roadmap.md#later).
 - **If this repo were private too, Bundler would need a token to install the lanes.** The workflows don't take one yet.
 - **It doesn't run on GitHub Enterprise Server.** `$/`, which reaches the actions in this repo, only works on github.com and Enterprise Cloud.

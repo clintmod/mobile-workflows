@@ -8,7 +8,7 @@ Three small example apps use them: [Flutter](https://github.com/clintmod/mobile-
 
 | Look at | What it shows |
 |---|---|
-| [A real release](https://github.com/clintmod/mobile-demo-flutter/actions/runs/51417139298) | From a tag to TestFlight: built, signed, scanned, approved and uploaded |
+| [A real release](https://github.com/clintmod/mobile-demo-flutter/actions/runs/51422738554) | From a tag to TestFlight: built, signed, scanned, approved and uploaded |
 | [check.yml](https://github.com/clintmod/mobile-demo-flutter/blob/main/.github/workflows/check.yml), [release.yml](https://github.com/clintmod/mobile-demo-flutter/blob/main/.github/workflows/release.yml), [promote.yml](https://github.com/clintmod/mobile-demo-flutter/blob/main/.github/workflows/promote.yml) | Each one calls the shared workflow for that step |
 | [Fastfile](https://github.com/clintmod/mobile-demo-flutter/blob/main/fastlane/Fastfile) | Two lines that load the shared lanes |
 | [Gemfile](https://github.com/clintmod/mobile-demo-flutter/blob/main/Gemfile) | Picks the version of the lanes |
@@ -29,7 +29,7 @@ flowchart TD
 ```
 
 - **Built once.** The file that was signed and tested is the file that ships. Nothing is rebuilt after approval.
-- **No job can both sign and ship.** Build jobs get the signing keys, upload jobs get the store login, and scan jobs get neither.
+- **No release job can both sign and ship.** Build jobs get the signing keys, upload jobs get the store login, and scan jobs get neither.
 - **Verified before upload.** The upload job checks that the file was built by this template, from this commit.
 - **The finished app gets scanned,** not only the source. A high finding stops the release.
 - **One pipeline per platform.** A Flutter app runs both side by side, with one build number.
@@ -40,7 +40,10 @@ flowchart TD
 
 ```yaml
 # .github/workflows/check.yml in the app
-on: pull_request
+on:
+  pull_request:
+  push:
+    branches: [main] # fills the caches, and a release needs a passing check here
 permissions:
   contents: read
 jobs:
@@ -54,6 +57,7 @@ That's the whole check for an app. [Using it](docs/using-it.md) covers what the 
 
 - **Any `v*` tag unlocks the signing keys,** whichever workflow asks for them. Only admins can create one. A [signing service](docs/roadmap.md#3-a-signing-service) would close that.
 - **It's set up for one person.** The same admin can tag a release and approve it. A company needs a [release team](docs/roadmap.md#next).
+- **The key that promotes an iOS app is a strong one.** Submitting to the App Store takes Apple's App Manager role, which can do much more than submit. It stays in its own environment, behind an approval.
 - **There's no hotfix path yet.** Every release comes from `main`.
 - **Shipped builds aren't kept.** GitHub deletes them after 14 days, which is what the [artifact store](docs/roadmap.md#1-an-artifact-store-artifactory-or-nexus) is for.
 - **Promotion hasn't run against the real stores.** The demo apps stay in beta, so only its lanes and checks are tested.

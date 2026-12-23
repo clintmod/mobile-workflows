@@ -14,7 +14,7 @@ To set up an app's `release.yml`, see [using it](using-it.md#releasing).
 - **Built once.** The file that was signed is the file that ships. Nothing is rebuilt after approval. I worked this way at Flowcast too: merging to `main` sent the App Store the same build QA had tested.
 - **Verified before upload.** The upload job checks that the file was built by this template, from this commit. A changed file stops the release.
 - **The finished app gets scanned.** MobSF opens the signed `.ipa` and `.aab`, so it sees what a source scan can't: what vendor SDKs add, the final permissions, how the binary was compiled. A high finding stops the release, except the missing signature MobSF always reports for an `.aab`. The build checks that one itself. The reports are saved with the run, so you can read them before you approve. At Levi's I had MobSF scan the real app before QA got it, and a high finding failed the build. To accept a finding, an app adds it to `mobsf-accepted.txt` with a reason. The source scan on pull requests has its own list, `.mobsf`.
-- **No job can both sign and ship.** Build jobs get the signing keys. Upload jobs get the store login. Scan jobs get neither. The jobs that hold a store login don't read any cache, because caches aren't signed and a build could have changed one.
+- **No release job can both sign and ship.** Build jobs get the signing keys. Upload jobs get the store login. Scan jobs get neither. The jobs that hold a store login don't read any cache, because caches aren't signed and a build could have changed one.
 - **One build number for both platforms.** It's a timestamp, so it always goes up and nobody has to manage a counter. At Levi's it replaced asking a server for the last number and adding one.
 
 ## Promoting to production
@@ -63,7 +63,7 @@ Neither store can put an old version back on someone's phone. A feature flag can
 
 ## If something fails
 
-- **One job failed, for example a download timed out.** Use "Re-run failed jobs". It keeps the same build number, and the other platform isn't touched. "Re-run all jobs" makes a new build number, so it's refused once either platform has shipped that version.
+- **One job failed, for example a download timed out.** Use "Re-run failed jobs". It keeps the same build number, and the other platform isn't touched. "Re-run all jobs" makes a new build number, so it's refused once either platform has shipped that version. If the app deletes its signed iOS files after every run, as the Flutter app does, there's nothing left to upload again. Use "Re-run all jobs" if nothing has shipped, or raise the version if something has.
 - **The scan found something.** Fix it, or accept it in `mobsf-accepted.txt` with a reason. Either way it's a new commit, so raise the version and tag again.
 - **Testers found a bug.** Don't promote it. Fix it on `main` and release the next version.
 - **It's already in production.** Pause or halt it in the store, as in the table above. Then turn the feature off or ship a new version.
