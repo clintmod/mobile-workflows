@@ -70,7 +70,7 @@ flowchart LR
 
 | Choice | Why | The cost |
 |---|---|---|
-| Build steps live in each app's Fastfile, not in the YAML | They run the same on a laptop, and moving to another CI is a small job | A little repetition between apps. With several apps, share the lanes too, using `import_from_git` |
+| Build steps live in each app's Fastfile, not in the YAML | They run the same on a laptop, and moving to another CI is a small job | A little repetition between apps, until the lanes are shared too (see [what I'd add next](#what-id-add-next)) |
 | Apps pin a commit, with the version in a comment | What ran yesterday runs today, and every update is a pull request that gets tested first | A fix waits until each app merges its Dependabot pull request. `@v1`, a tag that moves, is there for apps that want fixes right away |
 | Third-party actions are pinned to a commit | A hijacked tag can't change what runs here | Updates come as pull requests from Dependabot |
 | Apps require one check, named `passed` | Jobs can be added or renamed without touching each app's branch protection | You open the run to see which job failed |
@@ -100,6 +100,7 @@ In this order:
 3. **A security scan of the workflows,** with zizmor: script injection, loose permissions, unpinned actions.
 4. **A launch test on a simulator and an emulator.** It catches a build that compiles but crashes on start. It's slow, so it would run before a release, not on every pull request.
 5. **An SBOM for each release,** signed the same way as the builds.
+6. **Shared Fastlane lanes,** once there are about three apps. They'd live in a small gem in this repo, and each app's Fastfile would import them and keep only its own settings. A gem, because `Gemfile.lock` pins it to a commit. Fastlane's own `import_from_git` can only pin a tag or a branch. The Fastfile tests would move here too, since a bad change could reach every app.
 
 ## Limits
 
