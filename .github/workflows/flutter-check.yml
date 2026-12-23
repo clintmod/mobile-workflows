@@ -48,7 +48,8 @@ jobs:
           persist-credentials: false
       - run: docker run --rm -v "$PWD:/repo:ro" opensecurity/mobsfscan:1.2.0@sha256:cbad40d0887a18bfc391f8863eb4188382eda5f95f5bdae24a15ad6033592850 --exit-warning /repo
 
-  # Known vulnerabilities in anything with a lockfile: Dart packages, gems, pods.
+  # Known vulnerabilities in anything with a lockfile: Dart packages, gems, pods. Android libraries
+  # too, if the app keeps a checksum list.
   dependencies:
     runs-on: ubuntu-26.04
     timeout-minutes: 10

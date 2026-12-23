@@ -4,7 +4,7 @@ Reusable GitHub Actions pipelines for Flutter apps. The platform team maintains 
 
 I've built mobile pipelines at Levi Strauss, Ally Bank and Flowcast, and this is how I'd set one up from scratch today.
 
-To see how an app connects to it, look at these files in [mobile-demo-app](https://github.com/clintmod/mobile-demo-app):
+To see how an app connects to these pipelines, look at these files in [mobile-demo-app](https://github.com/clintmod/mobile-demo-app):
 
 | File | What it does |
 |---|---|
@@ -68,6 +68,8 @@ jobs:
 
 Keep the secrets in two GitHub environments, not in the repo's own secrets. Both should only allow `v*` tags, and `beta` should also ask for approval. Let only admins create those tags: git can tag any commit, and a tag is what unlocks the signing keys.
 
+**Create the environments before the first release.** GitHub makes a missing one by itself, with no approval and no limit on tags.
+
 | Secret | Environment | Needed for |
 |---|---|---|
 | `MATCH_PASSWORD` | signing | iOS |
@@ -103,7 +105,7 @@ jobs:
 gh workflow run promote.yml --ref v1.0.2
 ```
 
-It takes the store logins from a third environment, `production`, set up like `beta`: only `v*` tags, and an approval.
+It takes the store logins from a third environment, `production`. Create it first, and set it up like `beta`: only `v*` tags, and an approval.
 
 | | How it goes out | To go further | If something's wrong |
 |---|---|---|---|
@@ -142,7 +144,7 @@ flowchart TD
 - **Only from `main`.** The first job stops if the tagged commit was never merged, or if the tag doesn't match the version in `pubspec.yaml`.
 - **Built once.** The file that was signed is the file that ships. Nothing is rebuilt after approval.
 - **Verified before upload.** The upload job checks that the file was built by this template, from this commit. A changed file stops the release.
-- **The finished app gets scanned.** MobSF opens the signed `.ipa` and `.aab`, so it sees what a source scan can't: what vendor SDKs add, the final permissions, how the binary was compiled. A high finding stops the release. The reports are saved with the run, so you can read them before you approve. To accept a finding, an app adds it to `mobsf-accepted.txt` with a reason.
+- **The finished app gets scanned.** MobSF opens the signed `.ipa` and `.aab`, so it sees what a source scan can't: what vendor SDKs add, the final permissions, how the binary was compiled. A high finding stops the release. The reports are saved with the run, so you can read them before you approve. To accept a finding, an app adds it to `mobsf-accepted.txt` with a reason. The source scan on pull requests has its own list, `.mobsf`.
 - **No job can both sign and ship.** Build jobs get the signing keys. Upload jobs get the store login. Scan jobs get neither.
 - **One build number for both platforms.** It's a timestamp, so it always goes up and nobody has to manage a counter.
 
@@ -152,7 +154,7 @@ flowchart TD
 |---|---|---|
 | Build steps are Fastlane lanes, not YAML | They run the same on a laptop, and moving to another CI is a small job | One more tool to know |
 | Apps get the lanes as a gem | `Gemfile.lock` pins the exact commit. Fastlane's own `import_from_git` can only pin a tag or a branch | Each app has two versions to keep in step, this gem and the pipelines. Both use the same tag |
-| Apps pin a commit, with the version in a comment | What ran yesterday runs today, and every update is a pull request that gets tested first | A fix waits until each app merges its Dependabot pull request. `@v2`, a tag that moves, is there for apps that want fixes right away |
+| Apps pin the workflows to a commit, with the version in a comment | What ran yesterday runs today, and every update is a pull request that gets tested first | A fix waits until each app merges its Dependabot pull request. `@v2`, a tag that moves, is there for apps that want fixes right away |
 | Third-party actions are pinned to a commit | A hijacked tag can't change what runs here | Updates come as pull requests from Dependabot |
 | Apps require one check, named `passed` | Jobs can be added or renamed without touching each app's branch protection | You open the run to see which job failed |
 | A known vulnerability fails the check | It gets fixed or ruled out before merge | A new report can block a pull request that didn't cause it |
@@ -177,6 +179,7 @@ To close the last two, Android can build in a container pinned to a digest with 
 ## What I'd add next
 
 **Next**
+- **Test each change here against a real app.** The checks in this repo lint the workflows and test the lanes, but they don't run the workflows. For now, I point the demo app at a commit and run its checks before I publish a version.
 - **Release notes in the stores.** Each release already gets a GitHub Release, with notes from the merged pull requests. They'd also go to TestFlight's "What to Test" and to Play.
 - **Crash symbols,** saved with every release and sent to the crash tool. Without them a production crash can be unreadable, and they can't always be recreated later. At Ally I sent them to Dynatrace from CI.
 - **More checks on the signed app.** MobSF looks for security problems. I'd also stop a release that has the wrong ID or certificate, asks for a new permission, or grows too much.
