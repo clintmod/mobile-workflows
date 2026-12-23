@@ -18,7 +18,7 @@ jobs:
 
 | Template | What it does |
 |---|---|
-| [flutter-check.yml](.github/workflows/flutter-check.yml) | Secret scan, format, analysis, sharded tests, and a debug build of each platform. Needs no secrets, so it's safe on pull requests from forks |
+| [flutter-check.yml](.github/workflows/flutter-check.yml) | Secret scan, format, analysis, sharded tests, the app's `fastlane/Fastfile_test.rb` if it has one, and a debug build of each platform. Needs no secrets, so it's safe on pull requests from forks |
 | [flutter-release.yml](.github/workflows/flutter-release.yml) | Signed builds, proof of origin, approval, then TestFlight and Play internal testing |
 
 ## How a release works

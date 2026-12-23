@@ -55,6 +55,20 @@ jobs:
           gems: "false"
       - run: flutter test --total-shards ${{ strategy.job-total }} --shard-index ${{ strategy.job-index }}
 
+  # Installs Ruby and Fastlane the way a release does, so a bad version shows up here first.
+  fastlane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          flutter: "false"
+      - if: hashFiles('fastlane/Fastfile_test.rb') != ''
+        run: bundle exec ruby fastlane/Fastfile_test.rb
+
   build-android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -85,7 +99,7 @@ jobs:
   # without touching the settings of every app.
   passed:
     if: always()
-    needs: [secrets, analyze, test, build-android, build-ios]
+    needs: [secrets, analyze, test, fastlane, build-android, build-ios]
     runs-on: ubuntu-latest
     steps:
       - run: test "$ALL_PASSED" = true
