@@ -42,7 +42,11 @@ for app in "$@"; do
 
   while IFS= read -r title; do
     # MobSF turns an .aab into an .apk to scan it, which drops the signature. Not a finding.
-    [[ $name == *.aab && $title == "Missing Code Signing certificate" ]] && continue
+    # The build checks the signature instead.
+    if [[ $name == *.aab && $title == "Missing Code Signing certificate" ]]; then
+      echo "  skipped: $title (MobSF drops the signature when it converts an .aab)"
+      continue
+    fi
     if [ -f "$accepted" ] && reason=$(awk -v t="$title" 'index($0, t " # ") == 1 { print substr($0, length(t) + 4); found = 1; exit } END { exit !found }' "$accepted"); then
       echo "  accepted: $title ($reason)"
     else

@@ -4,10 +4,16 @@ name: Flutter check
 on:
   workflow_call:
     inputs:
+      ios:
+        type: boolean
+        default: true
+      android:
+        type: boolean
+        default: true
       test-shards:
-        description: One entry per parallel test job
+        description: One entry per parallel test job, like "[1, 2, 3]". Each one needs at least one test to run
         type: string
-        default: "[1, 2]"
+        default: "[1]"
       xcode:
         description: Leave empty to use the version in the app's .xcode-version file
         type: string
@@ -104,6 +110,7 @@ jobs:
         run: bundle exec ruby fastlane/Fastfile_test.rb
 
   build-android:
+    if: inputs.android
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
@@ -117,6 +124,7 @@ jobs:
       - run: flutter build apk --debug
 
   build-ios:
+    if: inputs.ios
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -135,7 +143,15 @@ jobs:
     if: always()
     needs: [secrets, workflows, sast, dependencies, analyze, test, fastlane, build-android, build-ios]
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     steps:
-      - run: test "$ALL_PASSED" = true
+      # A skipped job is a failure, unless the app turned that platform off.
+      - run: |
+          jq --exit-status --argjson ios "$IOS" --argjson android "$ANDROID" 'to_entries | all(
+            .value.result == "success"
+            or (.value.result == "skipped" and ((.key == "build-ios" and ($ios | not)) or (.key == "build-android" and ($android | not))))
+          )' <<<"$NEEDS"
         env:
-          ALL_PASSED: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}
+          NEEDS: ${{ toJSON(needs) }}
+          IOS: ${{ inputs.ios }}
+          ANDROID: ${{ inputs.android }}

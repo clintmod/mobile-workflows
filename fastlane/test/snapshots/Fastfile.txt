@@ -114,6 +114,24 @@ android build
   cp
     "../build/app/outputs/bundle/release/app-release.aab"
     "../build/app.aab"
+  sh
+    "keytool"
+    "-printcert"
+    "-rfc"
+    "-jarfile"
+    "../build/app.aab"
+    log: false
+  sh
+    "keytool"
+    "-exportcert"
+    "-rfc"
+    "-keystore"
+    "fake KEYSTORE_PATH"
+    "-alias"
+    "fake KEY_ALIAS"
+    "-storepass:env"
+    "KEYSTORE_PASSWORD"
+    log: false
 
 android upload
   upload_to_play_store
@@ -130,6 +148,8 @@ android promote
   upload_to_play_store
     track: "internal"
     track_promote_to: "production"
+    track_promote_force: true
+    version_name: "1.2.3"
     version_code: 1790000000
     rollout: "0.05"
     json_key_data: "fake PLAY_JSON_KEY"

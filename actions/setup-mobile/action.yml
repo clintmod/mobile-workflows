@@ -45,11 +45,28 @@ runs:
     - if: inputs.java == 'true'
       uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
+    # The Flutter action caches with an action it doesn't pin. So ask it only for the paths and
+    # keys, cache them with a pinned one, and then let it install.
+    - if: inputs.flutter == 'true'
+      id: flutter
+      uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+      with:
+        flutter-version-file: pubspec.yaml
+        dry-run: true
+    - if: inputs.flutter == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.flutter.outputs.CACHE-PATH }}
+        key: ${{ steps.flutter.outputs.CACHE-KEY }}
+    - if: inputs.flutter == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.flutter.outputs.PUB-CACHE-PATH }}
+        key: ${{ steps.flutter.outputs.PUB-CACHE-KEY }}-${{ hashFiles('pubspec.lock') }}
     - if: inputs.flutter == 'true'
       uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
       with:
         flutter-version-file: pubspec.yaml
-        cache: true
     - if: inputs.flutter == 'true'
       shell: bash
       run: flutter pub get --enforce-lockfile

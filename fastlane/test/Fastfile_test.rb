@@ -14,12 +14,25 @@ class FastfileTest < Test::Unit::TestCase
   SIGNING = %w[MATCH_PASSWORD KEYSTORE_PATH KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD].freeze
   STORE = %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 PLAY_JSON_KEY].freeze
 
+  API_KEY = %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8].freeze
+  KEYSTORE = %w[KEYSTORE_PATH KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD].freeze
+  NEEDS = {
+    "ios certificates" => ["MATCH_PASSWORD", *API_KEY],
+    "ios build" => ["MATCH_PASSWORD"],
+    "ios upload" => API_KEY,
+    "ios promote" => ["VERSION", "BUILD_NUMBER", *API_KEY],
+    "android build" => KEYSTORE,
+    "android upload" => ["PLAY_JSON_KEY"],
+    "android promote" => %w[VERSION BUILD_NUMBER PLAY_JSON_KEY ROLLOUT]
+  }.freeze
+
   def setup
     @env = ENV.to_h
+    $sh_output = ->(command) { command.first == "keytool" ? certificate("upload key") : "" }
     (SIGNING + STORE).each { |name| ENV[name] = "fake #{name}" }
     ENV["BUILD_NUMBER"] = "1790000000"
     ENV["GITHUB_SHA"] = "abc1234"
-    ENV["sigh_#{APP_ID}_appstore_team-id"] = "TEAM123456"
+    ENV["sigh_com.example.app_appstore_team-id"] = "TEAM123456"
     ENV["VERSION"] = "1.2.3"
     ENV["ROLLOUT"] = "5"
     ENV.delete("PLAY_RELEASE_STATUS")
@@ -58,16 +71,38 @@ class FastfileTest < Test::Unit::TestCase
     assert_empty actions & %i[match build_app sh]
   end
 
-  def test_ci_builds_never_create_certificates
+  def test_builds_never_create_certificates
     run_lane("ios build")
     assert_equal true, $calls.find { |_, action| action == :match }.last[:readonly]
   end
 
-  def test_a_missing_secret_stops_the_build_before_it_starts
-    ENV["MATCH_PASSWORD"] = ""
-    error = assert_raise(RuntimeError) { run_lane("ios build") }
-    assert_equal "Missing: MATCH_PASSWORD", error.message
-    assert_empty $calls
+  # GitHub passes a secret that isn't set as an empty string.
+  def test_a_missing_setting_stops_a_lane_before_it_starts
+    NEEDS.each do |lane, names|
+      names.each do |name|
+        value, ENV[name] = ENV[name], ""
+        error = assert_raise(RuntimeError, "#{lane} without #{name}") { run_lane(lane) }
+        assert_equal "Missing: #{name}", error.message, lane
+        assert_empty $calls, lane
+        ENV[name] = value
+      end
+    end
+  end
+
+  def test_an_app_signed_with_another_key_stops_the_build
+    $sh_output = ->(command) { certificate(command.include?("-jarfile") ? "debug key" : "upload key") }
+    assert_raise_message(/isn't signed with your upload key/) { run_lane("android build") }
+  end
+
+  def test_an_app_that_is_not_signed_stops_the_build
+    $sh_output = ->(_command) { "Not a signed jar file" }
+    assert_raise_message(/isn't signed with your upload key/) { run_lane("android build") }
+  end
+
+  def test_a_laptop_build_finds_its_own_commit
+    ENV.delete("GITHUB_SHA")
+    run_lane("android build")
+    assert_include $calls.first[2], "--dart-define=GIT_SHA=def5678"
   end
 
   def test_promoting_never_builds_signs_or_uploads_a_file
@@ -75,15 +110,6 @@ class FastfileTest < Test::Unit::TestCase
     ["ios promote", "android promote"].each { |name| run_lane(name) }
     assert_empty actions & %i[match build_app sh upload_to_testflight]
     assert_empty $calls.flat_map { |call| call.last.keys } & %i[ipa aab apk]
-  end
-
-  # Without a number, build_number would make a new one up.
-  def test_promoting_needs_a_build_number
-    ENV.delete("BUILD_NUMBER")
-    ["ios promote", "android promote"].each do |name|
-      assert_raise_message(/Missing: .*BUILD_NUMBER/) { run_lane(name) }
-    end
-    assert_empty $calls
   end
 
   def test_rollout_is_from_1_to_100_percent
@@ -101,6 +127,8 @@ class FastfileTest < Test::Unit::TestCase
   end
 
   private
+
+  def certificate(text) = "Owner: x\n-----BEGIN CERTIFICATE-----\n#{text}\n-----END CERTIFICATE-----\n"
 
   def actions = $calls.map { |_, action| action }
 

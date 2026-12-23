@@ -5,6 +5,7 @@ require "fileutils"
 
 $calls = [] # [lane, action, positional arguments, options]
 $lanes = {}
+$sh_output = ->(_command) { "" } # what a shell command prints. A test can change it
 
 module UI
   def self.user_error!(message) = raise(message)
@@ -21,13 +22,16 @@ ACTIONS = %i[
 
 # Only on the object the Fastfile runs in. On every object, `match` breaks Ruby's option parser.
 ACTIONS.each do |action|
-  define_singleton_method(action) { |*args, **options| $calls << [$lane, action, args, options] }
+  define_singleton_method(action) do |*args, **options|
+    $calls << [$lane, action, args, options]
+    $sh_output.call(args) if action == :sh
+  end
 end
 
 def FileUtils.cp(from, to) = $calls << [$lane, :cp, [from, to], {}]
 
 def desc(_text) = nil
-def is_ci = true
+def last_git_commit = { commit_hash: "def5678" }
 def lane_context = { match_profiles: Hash.new { |_, app_id| "match AppStore #{app_id}" } }
 
 def platform(name)

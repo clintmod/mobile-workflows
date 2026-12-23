@@ -53,9 +53,14 @@ on:
 permissions:
   contents: read
 
+# Caches aren't signed, and every job in a run shares them. So no job here can save one, and the
+# upload jobs can't read one either: a bad dependency in a build must not reach the store login.
+cache-mode: read
+
 jobs:
   version:
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     outputs:
       build-number: ${{ steps.make.outputs.build-number }}
     steps:
@@ -78,6 +83,15 @@ jobs:
             echo "::error::The tag is $GITHUB_REF_NAME, but pubspec.yaml says $version."
             exit 1
           }
+      # Building it again would make a second build with the same version, which nobody has tested.
+      - if: github.ref_type == 'tag'
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::error::$GITHUB_REF_NAME is already in beta. Raise the version to release again."
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       # Seconds since 1970: always goes up, fits both stores, and both platforms share it.
       - id: make
         run: |
@@ -202,6 +216,7 @@ jobs:
     runs-on: macos-26 # Apple's upload tool needs a Mac
     timeout-minutes: 30
     environment: beta # waits here for a reviewer
+    cache-mode: none
     permissions:
       contents: read
       attestations: read
@@ -236,6 +251,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: beta
+    cache-mode: none
     permissions:
       contents: read
       attestations: read
@@ -267,14 +283,20 @@ jobs:
     if: ${{ !cancelled() && github.ref_type == 'tag' && (needs.ios-upload.result == 'success' || needs.android-upload.result == 'success') }}
     needs: [version, ios-upload, android-upload]
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
+      # In one step, so it works with immutable releases, where nobody can change the number later.
       - run: |
           echo "$BUILD_NUMBER" > build-number.txt
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --generate-notes --notes "Build $BUILD_NUMBER"
-          gh release upload "$GITHUB_REF_NAME" build-number.txt --clobber
+          if recorded=$(gh release download "$GITHUB_REF_NAME" --pattern build-number.txt --output - 2>/dev/null); then
+            [ "$recorded" = "$BUILD_NUMBER" ] && exit 0 # one platform was retried
+            echo "::error::$GITHUB_REF_NAME already shipped build $recorded, not $BUILD_NUMBER."
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" build-number.txt --verify-tag --prerelease \
+            --title "$GITHUB_REF_NAME" --generate-notes --notes "Build $BUILD_NUMBER"
         env:
           BUILD_NUMBER: ${{ needs.version.outputs.build-number }}
           GH_REPO: ${{ github.repository }}
