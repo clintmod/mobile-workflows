@@ -32,7 +32,8 @@ jobs:
 |---|---|
 | [flutter-check.yml](.github/workflows/flutter-check.yml) | Secret, SAST and dependency scans, workflow linting, format, analysis, sharded tests, a check that the app's Fastlane setup loads (plus its own `fastlane/Fastfile_test.rb`, if it has one), and a debug build of each platform. Needs no secrets, so it's safe on pull requests from forks |
 | [flutter-release.yml](.github/workflows/flutter-release.yml) | Signed builds, proof of origin, a MobSF scan of the finished apps, approval, then TestFlight and Play internal testing |
-| [fastlane/Fastfile](fastlane/Fastfile) | The `build` and `upload` lanes for both platforms, which the release runs |
+| [flutter-promote.yml](.github/workflows/flutter-promote.yml) | Sends a build that testers approved to the App Store and Play. Never rebuilds |
+| [fastlane/Fastfile](fastlane/Fastfile) | The `build`, `upload` and `promote` lanes for both platforms, which the workflows run |
 
 ## Calling the release
 
@@ -47,7 +48,7 @@ jobs:
   flutter:
     uses: clintmod/mobile-workflows/.github/workflows/flutter-release.yml@<commit> # v2.0.0
     permissions:
-      contents: read
+      contents: write # writes down which build shipped, in a GitHub Release
       id-token: write # signs the proof of origin
       attestations: write
     with:
@@ -70,6 +71,41 @@ Keep the secrets in two GitHub environments, not in the repo's own secrets. Both
 
 The demo app has a [full example](https://github.com/clintmod/mobile-demo-app/blob/main/.github/workflows/release.yml) and [setup steps](https://github.com/clintmod/mobile-demo-app/blob/main/docs/setup.md).
 
+## Promoting to production
+
+```yaml
+# .github/workflows/promote.yml in the app
+on:
+  workflow_dispatch: # someone starts it, on the tag that passed testing
+permissions:
+  contents: read
+jobs:
+  flutter:
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-promote.yml@<commit> # v2.0.0
+    permissions:
+      contents: write # marks the GitHub Release as the latest
+    with:
+      rollout: "5" # percent of Android users
+    secrets:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      # ...and the other store logins
+```
+
+```sh
+gh workflow run promote.yml --ref v1.0.2
+```
+
+It takes the store logins from a third environment, `production`, set up like `beta`: only `v*` tags, and an approval.
+
+| | How it goes out | To go further | If something's wrong |
+|---|---|---|---|
+| App Store | App Review, then a 7-day phased release | It's automatic | Pause it in App Store Connect |
+| Play | To 5% of users | Run it again with a bigger `rollout` | Halt it in Play Console |
+
+At Ally we also started Android at 5%.
+
+Neither store can put an old version back on someone's phone. A feature flag can turn off what broke. Otherwise, ship a new version.
+
 ## Sharing the lanes
 
 The lanes are a small gem in this repo. It brings Fastlane with it, so every app also gets the same Fastlane version.
@@ -91,7 +127,8 @@ Every lane is [tested against stubs](fastlane/test/Fastfile_test.rb) here, becau
 
 ```mermaid
 flowchart TD
-  T[Tag on main] --> V[One build number] --> B[Build and sign] --> A[Attest] --> M[Scan] --> R{Approval} --> C[Verify] --> S[TestFlight and Play]
+  T[Tag on main] --> V[One build number] --> B[Build and sign] --> A[Attest] --> M[Scan] --> R{Approval} --> C[Verify] --> S[TestFlight and Play internal testing]
+  S --> N[Record the build number] --> P[Someone starts a promotion] --> Q{Approval} --> L[Same build, App Store and Play]
 ```
 
 - **Only from `main`.** The first job stops if the tagged commit was never merged, or if the tag doesn't match the version in `pubspec.yaml`.
@@ -132,12 +169,12 @@ To close the last two, Android can build in a container pinned to a digest with 
 ## What I'd add next
 
 **Next**
-- **Release notes,** built from the titles of the merged pull requests. They'd go to TestFlight's "What to Test", to Play, and to a GitHub Release made after the upload succeeds, so that page lists only what really shipped.
+- **Release notes in the stores.** Each release already gets a GitHub Release, with notes from the merged pull requests. They'd also go to TestFlight's "What to Test" and to Play.
 - **Crash symbols,** saved with every release and sent to the crash tool. Without them a production crash can be unreadable, and they can't always be recreated later. At Ally I sent them to Dynatrace from CI.
 - **More checks on the signed app.** MobSF looks for security problems. I'd also stop a release that has the wrong ID or certificate, asks for a new permission, or grows too much.
 
 **Then**
-- **Production rollout.** Promote the build that testers approved, with no rebuild, from a `production` environment with its own approval. Start with a small share of users, watch the crash rate, and stop if it climbs. At Ally we started Android at 5%. New features ship turned off, behind a flag, so turning one off again doesn't need a new build.
+- **Rollouts that stop themselves.** Watch the crash rate during a rollout, and halt it if the rate climbs.
 - **A launch test on a simulator and an emulator.** It catches a build that compiles but crashes on start. It's slow, so it would run before a release, not on every pull request.
 - **Security rules for Dart.** mobsfscan has none, and `flutter analyze` looks for bugs, not security holes. SonarQube and Snyk Code both have Dart rules, so I'd use whichever the company already pays for. Without either, I'd write a few Semgrep rules: certificate checks turned off, plain `http://` URLs, secrets passed in with `--dart-define`, tokens in `SharedPreferences`, and WebViews that run any JavaScript.
 - **A security scan of the workflows,** with zizmor: script injection, loose permissions, unpinned actions.
@@ -148,7 +185,8 @@ To close the last two, Android can build in a container pinned to a digest with 
 
 ## Limits
 
-- **Releases stop at the testing tracks.** Promotion to production isn't included.
+- **Promotion hasn't run against the real stores.** The demo app stays in beta, so only its lanes and checks are tested.
+- **An App Store update needs "What's New" text,** in the app's `fastlane/metadata/en-US/release_notes.txt`.
 - **Gradle dependencies are only scanned if the app keeps a checksum list,** `android/gradle/verification-metadata.xml`. Flutter doesn't make one. The demo app shows how.
 - **MobSF scans the signed app, but it can't follow the Dart code inside it.** It does check the permissions, the app's settings, the native code and SDKs, and how the binaries were compiled. Flutter turns Dart into machine code, so insecure Dart has to be caught in the source. That's why Dart rules are on the list above.
 - **In a private repo, apps need a read-only token to install the lanes.** GitHub can share private workflows inside a company, but Bundler has to log in.

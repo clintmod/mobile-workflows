@@ -16,7 +16,7 @@ end
 
 ACTIONS = %i[
   app_store_connect_api_key build_app match setup_ci sh
-  update_code_signing_settings upload_to_play_store upload_to_testflight
+  update_code_signing_settings upload_to_app_store upload_to_play_store upload_to_testflight
 ].freeze
 
 # Only on the object the Fastfile runs in. On every object, `match` breaks Ruby's option parser.
