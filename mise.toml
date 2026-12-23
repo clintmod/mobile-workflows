@@ -13,7 +13,7 @@ run = ["bundle install --quiet", "bundle exec ruby fastlane/test/Fastfile_test.r
 [tasks.check]
 description = "Lint the workflows and scripts, and test the lanes"
 depends = ["test"]
-run = ["actionlint -ignore 'specifying action \"\\$/' -ignore 'unexpected key \"cache-mode\"'", "shellcheck scripts/*.sh actions/*/*.sh"]
+run = ["actionlint -ignore 'specifying action \"\\$/' -ignore 'reusable workflow call \"\\$/' -ignore 'unexpected key \"cache-mode\"'", "shellcheck scripts/*.sh actions/*/*.sh"]
 
 [tasks.release]
 description = "Publish a version from main. Usage: mise run release v1.2.3 notes.md"
@@ -27,3 +27,11 @@ run = 'scripts/release.sh "${usage_version}" "${usage_notes}"'
 [tasks.github]
 description = "Protect main and the version tags on GitHub"
 run = "scripts/github-setup.sh"
+
+[tasks.setup-app]
+description = "Protect an app's main branch and tags, and create its environments. Usage: mise run setup-app clintmod/mobile-demo-ios ios"
+usage = '''
+arg "<repo>" help="The app's repo, like clintmod/mobile-demo-ios"
+arg "<job>" help="The job name in its check.yml, like ios"
+'''
+run = 'scripts/setup-app.sh "$usage_repo" "$usage_job"'

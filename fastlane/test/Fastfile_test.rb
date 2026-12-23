@@ -5,9 +5,10 @@
 #   UPDATE_SNAPSHOT=1 mise run test   after changing a lane on purpose
 require "test/unit"
 require "fastlane"
+require "tmpdir"
 require_relative "stubbed_fastlane_api"
 
-Dir.chdir(__dir__) { load "../Fastfile" } # from here, so it reads the Appfile next to this test
+load File.expand_path("../Fastfile", __dir__)
 
 class FastfileTest < Test::Unit::TestCase
   SNAPSHOT = File.join(__dir__, "snapshots", "Fastfile.txt")
@@ -26,7 +27,14 @@ class FastfileTest < Test::Unit::TestCase
     "android promote" => %w[VERSION BUILD_NUMBER PLAY_JSON_KEY ROLLOUT]
   }.freeze
 
+  # What makes an app one kind or the other is its files.
+  APPS = {
+    "Flutter" => %w[pubspec.yaml ios/Runner.xcodeproj ios/Runner.xcworkspace],
+    "Native" => %w[App.xcodeproj]
+  }.freeze
+
   def setup
+    make_app("Flutter")
     @env = ENV.to_h
     $sh_output = ->(command) { command.first == "keytool" ? certificate("upload key") : "" }
     (SIGNING + STORE).each { |name| ENV[name] = "fake #{name}" }
@@ -39,17 +47,28 @@ class FastfileTest < Test::Unit::TestCase
     $calls.clear
   end
 
-  def teardown = ENV.replace(@env)
+  def teardown
+    ENV.replace(@env)
+    FileUtils.remove_entry($app)
+  end
 
   def test_lanes_match_the_snapshot
-    $lanes.each_key { |name| run_lane(name) }
+    transcript = APPS.each_key.map do |kind|
+      make_app(kind)
+      $calls.clear
+      lanes_for(kind).each { |name| run_lane(name) }
+      "# #{kind} app\n\n#{self.transcript}"
+    end.join("\n")
     File.write(SNAPSHOT, transcript) if ENV["UPDATE_SNAPSHOT"]
     assert_equal File.read(SNAPSHOT), transcript, "If you meant to change a lane, run this again with UPDATE_SNAPSHOT=1"
   end
 
   # The stubs accept anything, so ask the real Fastlane whether each option exists.
   def test_every_option_exists
-    $lanes.each_key { |name| run_lane(name) }
+    APPS.each_key do |kind|
+      make_app(kind)
+      lanes_for(kind).each { |name| run_lane(name) }
+    end
     Fastlane.load_actions
     $calls.each do |lane, action, _, options|
       next if %i[sh cp].include?(action)
@@ -99,6 +118,28 @@ class FastfileTest < Test::Unit::TestCase
     assert_raise_message(/isn't signed with your upload key/) { run_lane("android build") }
   end
 
+  def test_a_native_app_needs_a_version
+    make_app("Native")
+    ENV["VERSION"] = ""
+    ["ios build", "android build"].each do |lane|
+      assert_raise_message("Missing: VERSION") { run_lane(lane) }
+    end
+    assert_empty $calls
+  end
+
+  def test_a_native_app_with_cocoapods_builds_its_workspace
+    make_app("Native")
+    FileUtils.touch("#{$app}/App.xcworkspace")
+    run_lane("ios test")
+    assert_equal({ workspace: "App.xcworkspace", scheme: "App" }, $calls.last.last)
+  end
+
+  def test_two_xcode_projects_stop_the_build
+    make_app("Native")
+    FileUtils.touch("#{$app}/Other.xcodeproj")
+    assert_raise_message(/Expected one .xcodeproj/) { run_lane("ios test") }
+  end
+
   def test_a_laptop_build_finds_its_own_commit
     ENV.delete("GITHUB_SHA")
     run_lane("android build")
@@ -127,6 +168,18 @@ class FastfileTest < Test::Unit::TestCase
   end
 
   private
+
+  def make_app(kind)
+    FileUtils.remove_entry($app) if $app && File.exist?($app)
+    $app = Dir.mktmpdir
+    ["fastlane", *APPS.fetch(kind)].each do |path|
+      Dir.mkdir(File.dirname("#{$app}/#{path}")) unless File.exist?(File.dirname("#{$app}/#{path}"))
+      path.end_with?("yaml") ? FileUtils.touch("#{$app}/#{path}") : Dir.mkdir("#{$app}/#{path}")
+    end
+    FileUtils.copy_file(File.join(__dir__, "Appfile"), "#{$app}/fastlane/Appfile")
+  end
+
+  def lanes_for(kind) = kind == "Native" ? $lanes.keys : $lanes.keys.grep_v(/ test$/)
 
   def certificate(text) = "Owner: x\n-----BEGIN CERTIFICATE-----\n#{text}\n-----END CERTIFICATE-----\n"
 

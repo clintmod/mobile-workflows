@@ -23,50 +23,8 @@ permissions:
   contents: read
 
 jobs:
-  secrets:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # a secret deleted in a later commit has still leaked
-          persist-credentials: false
-      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --no-banner --redact
-
-  # Mistakes in the app's own workflow files.
-  workflows:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # actionlint 1.7.12 doesn't know these two settings yet.
-      - run: >-
-          docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
-          -color -ignore 'unexpected key "queue"' -ignore 'unexpected key "cache-mode"'
-
-  # SAST for the native side: Kotlin, Swift, the Android manifest and Info.plist. It has no
-  # Dart rules. An app can ignore a rule, and say why, in its .mobsf file.
-  sast:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: docker run --rm -v "$PWD:/repo:ro" opensecurity/mobsfscan:1.2.0@sha256:cbad40d0887a18bfc391f8863eb4188382eda5f95f5bdae24a15ad6033592850 --exit-warning /repo
-
-  # Known vulnerabilities in anything with a lockfile: Dart packages, gems, pods. Android libraries
-  # too, if the app keeps a checksum list.
-  dependencies:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 scan source --recursive /repo
+  source:
+    uses: $/.github/workflows/scan-source.yml # $/ = the repo this file is in, at the same version
 
   analyze:
     runs-on: ubuntu-26.04
@@ -75,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/actions/setup-mobile # $/ = the repo this file is in, at the same version
+      - uses: $/actions/setup-mobile
         with:
           gems: "false"
       - run: dart format --output=none --set-exit-if-changed lib test
@@ -96,21 +54,6 @@ jobs:
         with:
           gems: "false"
       - run: flutter test --total-shards ${{ strategy.job-total }} --shard-index ${{ strategy.job-index }}
-
-  # Installs Ruby and Fastlane the way a release does, so a bad version shows up here first.
-  fastlane:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: $/actions/setup-mobile
-        with:
-          flutter: "false"
-      - run: bundle exec fastlane lanes # loads the shared lanes with this app's settings, but runs none
-      - if: hashFiles('fastlane/Fastfile_test.rb') != ''
-        run: bundle exec ruby fastlane/Fastfile_test.rb
 
   build-android:
     if: inputs.android
@@ -144,7 +87,7 @@ jobs:
   # without touching the settings of every app.
   passed:
     if: always()
-    needs: [secrets, workflows, sast, dependencies, analyze, test, fastlane, build-android, build-ios]
+    needs: [source, analyze, test, build-android, build-ios]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

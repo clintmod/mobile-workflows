@@ -1,0 +1,42 @@
+# Every pull request to a native iOS app. Needs no secrets, so it's safe for forks.
+name: iOS check
+
+on:
+  workflow_call:
+    inputs:
+      xcode:
+        description: Leave empty to use the version in the app's .xcode-version file
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    uses: $/.github/workflows/scan-source.yml # $/ = the repo this file is in, at the same version
+
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          xcode: ${{ inputs.xcode }}
+      - run: git ls-files -z '*.swift' | xargs -0 xcrun swift-format lint --strict
+      - run: bundle exec fastlane ios test
+
+  # The one check to require in branch protection. Jobs above can be added or renamed
+  # without touching the settings of every app.
+  passed:
+    if: always()
+    needs: [source, test]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - run: test "$ALL_PASSED" = true
+        env:
+          ALL_PASSED: ${{ needs.source.result == 'success' && needs.test.result == 'success' }}

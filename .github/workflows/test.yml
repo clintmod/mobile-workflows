@@ -22,7 +22,7 @@ jobs:
       # actionlint 1.7.12 doesn't know $/ or cache-mode yet, so ignore only those messages.
       - run: >-
           docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
-          -color -ignore 'specifying action "\$/' -ignore 'unexpected key "cache-mode"'
+          -color -ignore 'specifying action "\$/' -ignore 'reusable workflow call "\$/' -ignore 'unexpected key "cache-mode"'
       - run: docker run --rm -v "$PWD:/repo:ro" -w /repo koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 scripts/*.sh actions/*/*.sh
       # In this job because it's the check that a merge and a release both need.
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
