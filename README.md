@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@v1
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v1.3.1
 ```
 
 | Template | What it does |
@@ -30,7 +30,7 @@ permissions:
   contents: read
 jobs:
   flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-release.yml@v1
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-release.yml@<commit> # v1.3.1
     permissions:
       contents: read
       id-token: write # signs the proof of origin
@@ -70,12 +70,26 @@ flowchart LR
 
 | Choice | Why | The cost |
 |---|---|---|
-| Build steps live in each app's Fastfile, not in the YAML | They run the same on a laptop, and moving to another CI is a small job | A little repetition between apps. With several apps, share the lanes too, using `import_from_git` |
-| Apps point at `@v1`, a tag that moves | A fix reaches every app on its next run | A bad release reaches every app too. Apps that need more control can pin an exact version or a commit |
+| Build steps live in each app's Fastfile, not in the YAML | They run the same on a laptop, and moving to another CI is a small job | A little repetition between apps, until the lanes are shared too (see [what I'd add next](#what-id-add-next)) |
+| Apps pin a commit, with the version in a comment | What ran yesterday runs today, and every update is a pull request that gets tested first | A fix waits until each app merges its Dependabot pull request. `@v1`, a tag that moves, is there for apps that want fixes right away |
 | Third-party actions are pinned to a commit | A hijacked tag can't change what runs here | Updates come as pull requests from Dependabot |
 | Apps require one check, named `passed` | Jobs can be added or renamed without touching each app's branch protection | You open the run to see which job failed |
 | A known vulnerability fails the check | It gets fixed or ruled out before merge | A new report can block a pull request that didn't cause it |
 | Debug builds on every pull request | Compile errors show up before merge | Two more jobs, one of them on a Mac |
+
+## What's pinned, and what isn't
+
+The aim is a hermetic build: only declared inputs, and nothing changes unless someone changes it. Hosted runners can't get all the way there, so this pins what it can.
+
+| Input | How |
+|---|---|
+| Actions, these templates, scanner images | Commit or digest |
+| Ruby, Java, Flutter, Xcode, Gradle | Exact version. Gradle also has a checksum |
+| Dart packages, gems, Android libraries | Exact version and checksum, kept in the app |
+| Runner | OS version only. GitHub still updates what's inside it |
+| Network | **Open.** A build can still download something nobody declared |
+
+To close the last two, Android can build in a container pinned to a digest with the network off. iOS needs macOS, so it takes a Mac image you own, with Xcode baked in. Until then, each release is built once and never rebuilt, so what was tested is what ships.
 
 ## What I'd add next
 
@@ -86,6 +100,7 @@ In this order:
 3. **A security scan of the workflows,** with zizmor: script injection, loose permissions, unpinned actions.
 4. **A launch test on a simulator and an emulator.** It catches a build that compiles but crashes on start. It's slow, so it would run before a release, not on every pull request.
 5. **An SBOM for each release,** signed the same way as the builds.
+6. **Shared Fastlane lanes,** once there are about three apps. They'd live in a small gem in this repo, and each app's Fastfile would import them and keep only its own settings. A gem, because `Gemfile.lock` pins it to a commit. Fastlane's own `import_from_git` can only pin a tag or a branch. The Fastfile tests would move here too, since a bad change could reach every app.
 
 ## Limits
 

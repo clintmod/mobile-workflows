@@ -1,0 +1,4 @@
+# Runners newer than actionlint 1.7.12. Remove a line once actionlint knows it.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
