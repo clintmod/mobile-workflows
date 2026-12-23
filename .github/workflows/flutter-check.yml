@@ -9,8 +9,9 @@ on:
         type: string
         default: "[1, 2]"
       xcode:
+        description: Leave empty to use the version in the app's .xcode-version file
         type: string
-        default: "26.6"
+        default: ""
 
 permissions:
   contents: read

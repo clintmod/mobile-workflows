@@ -25,8 +25,9 @@ on:
         type: boolean
         default: true
       xcode:
+        description: Leave empty to use the version in the app's .xcode-version file
         type: string
-        default: "26.6"
+        default: ""
     # Each app keeps these in two environments, "signing" and "store".
     secrets:
       MATCH_PASSWORD: { required: false }
