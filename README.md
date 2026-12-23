@@ -59,7 +59,7 @@ The app's Fastfile needs `build` and `upload` lanes for each platform. The demo 
 ## How a release works
 
 ```mermaid
-flowchart LR
+flowchart TD
   T[Tag on main] --> V[One build number] --> B[Build and sign] --> A[Attest] --> M[Scan] --> R{Approval} --> C[Verify] --> S[TestFlight and Play]
 ```
 
