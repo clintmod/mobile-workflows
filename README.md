@@ -1,10 +1,10 @@
 # mobile-workflows
 
-Reusable GitHub Actions pipelines for Flutter apps. The platform team maintains one copy here, and each app points at a version.
+Reusable GitHub Actions pipelines for Flutter, native iOS and native Android apps. The platform team maintains one copy here, and each app points at a version.
 
 I've built mobile pipelines at Levi Strauss, Ally Bank and Flowcast, and this is how I'd set one up from scratch today.
 
-To see how an app connects to these pipelines, look at these files in [mobile-demo-app](https://github.com/clintmod/mobile-demo-app):
+Three small apps use them: [Flutter](https://github.com/clintmod/mobile-demo-app), [iOS](https://github.com/clintmod/mobile-demo-ios) and [Android](https://github.com/clintmod/mobile-demo-android). To see how an app connects, look at these files in the Flutter one:
 
 | Look at | What it shows |
 |---|---|
@@ -33,7 +33,8 @@ flowchart TD
   S --> N[Record the build number] --> P[Someone starts a promotion] --> Q{Approval} --> L[Same build, App Store and Play]
 ```
 
-- **Only from `main`.** The first job stops if the tagged commit was never merged, or if the tag doesn't match the version in `pubspec.yaml`.
+- **The same for every kind of app.** Only the check and the lanes that build are different. After that, it's one signed file going through the same steps.
+- **Only from `main`.** The first job stops if the tagged commit was never merged. The tag is the version, and a Flutter app's `pubspec.yaml` has to match it.
 - **Built once.** The file that was signed is the file that ships. Nothing is rebuilt after approval.
 - **Verified before upload.** The upload job checks that the file was built by this template, from this commit. A changed file stops the release.
 - **The finished app gets scanned.** MobSF opens the signed `.ipa` and `.aab`, so it sees what a source scan can't: what vendor SDKs add, the final permissions, how the binary was compiled. A high finding stops the release, except the missing signature MobSF always reports for an `.aab`. The build checks that one itself. The reports are saved with the run, so you can read them before you approve. To accept a finding, an app adds it to `mobsf-accepted.txt` with a reason. The source scan on pull requests has its own list, `.mobsf`.
@@ -48,25 +49,29 @@ on: pull_request
 permissions:
   contents: read
 jobs:
-  flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v2.0.0
+  flutter: # or ios, with ios-check.yml, or android, with android-check.yml
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v3.0.0
 ```
 
 The app needs these first:
 
-- an exact Flutter version in `pubspec.yaml`, under `environment: flutter:`
-- a Ruby version, in `mise.toml` or `.ruby-version`
-- `pubspec.lock`, `Gemfile` and `Gemfile.lock`, committed
-- `fastlane/Fastfile`, `Appfile` and `Matchfile`, like [the demo app's](https://github.com/clintmod/mobile-demo-app/tree/main/fastlane)
-- for Android, a Gradle file that [signs with the key the pipeline passes in](https://github.com/clintmod/mobile-demo-app/blob/main/android/app/build.gradle.kts). Flutter's own template signs with a debug key
+- **Any app:** a Ruby version, in `mise.toml` or `.ruby-version`. `Gemfile` and `Gemfile.lock`. `fastlane/Fastfile` and `Appfile`, and for iOS a `Matchfile`, like [these](https://github.com/clintmod/mobile-demo-app/tree/main/fastlane)
+- **Flutter:** an exact Flutter version in `pubspec.yaml`, under `environment: flutter:`, and a committed `pubspec.lock`. For Android, a Gradle file that [signs with the key the pipeline passes in](https://github.com/clintmod/mobile-demo-app/blob/main/android/app/build.gradle.kts). Flutter's own template signs with a debug key
+- **Native iOS:** one Xcode project next to `fastlane/`, with a shared scheme and a target that have the project's name
+- **Native Android:** a module named `app`, with a Gradle file that [reads the version and the signing key](https://github.com/clintmod/mobile-demo-android/blob/main/app/build.gradle.kts)
+
+To protect the app's repo and create its environments, run `mise run setup-app OWNER/APP flutter` here, with the job name from its `check.yml`.
 
 On an existing app, expect the first check to fail. It scans the whole git history for secrets, and every lockfile for known vulnerabilities.
 
 | File | What it does |
 |---|---|
-| [flutter-check.yml](.github/workflows/flutter-check.yml) | Secret, SAST and dependency scans, workflow linting, format, analysis, sharded tests, a check that the app's Fastlane setup loads (plus its own `fastlane/Fastfile_test.rb`, if it has one), and a debug build of each platform. Needs no secrets, so it's safe on pull requests from forks |
-| [flutter-release.yml](.github/workflows/flutter-release.yml) | Signed builds, proof of origin, a MobSF scan of the finished apps, approval, then TestFlight and Play internal testing. Writes down the build number it shipped |
-| [flutter-promote.yml](.github/workflows/flutter-promote.yml) | Sends a build that testers approved to the App Store and Play. Never rebuilds |
+| [flutter-check.yml](.github/workflows/flutter-check.yml) | Format, analysis, sharded tests and a debug build of each platform |
+| [ios-check.yml](.github/workflows/ios-check.yml) | Format, and the tests on a simulator |
+| [android-check.yml](.github/workflows/android-check.yml) | Android lint, unit tests and a debug build |
+| [scan-source.yml](.github/workflows/scan-source.yml) | Part of every check: secret, SAST and dependency scans, workflow linting, and a test that the app's Fastlane setup loads, plus its own `fastlane/Fastfile_test.rb` if it has one. The checks need no secrets, so they're safe on pull requests from forks |
+| [release.yml](.github/workflows/release.yml) | Signed builds, proof of origin, a MobSF scan of the finished apps, approval, then TestFlight and Play internal testing. Writes down the build number it shipped |
+| [promote.yml](.github/workflows/promote.yml) | Sends a build that testers approved to the App Store and Play. Never rebuilds |
 | [fastlane/Fastfile](fastlane/Fastfile) | The `build`, `upload` and `promote` lanes for both platforms, which the workflows run |
 
 ## Calling the release
@@ -80,7 +85,7 @@ permissions:
   contents: read
 jobs:
   flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-release.yml@<commit> # v2.0.0
+    uses: clintmod/mobile-workflows/.github/workflows/release.yml@<commit> # v3.0.0
     permissions:
       contents: write # writes down which build shipped, in a GitHub Release
       id-token: write # signs the proof of origin
@@ -121,7 +126,7 @@ permissions:
   contents: read
 jobs:
   flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-promote.yml@<commit> # v2.0.0
+    uses: clintmod/mobile-workflows/.github/workflows/promote.yml@<commit> # v3.0.0
     permissions:
       contents: write # marks the GitHub Release as the latest
     with:
@@ -157,7 +162,7 @@ The lanes are a small gem in this repo. It brings Fastlane with it, so every app
 
 ```ruby
 # Gemfile
-gem "mobile_lanes", git: "https://github.com/clintmod/mobile-workflows", tag: "v2.0.0"
+gem "mobile_lanes", git: "https://github.com/clintmod/mobile-workflows", tag: "v3.0.0"
 
 # fastlane/Fastfile
 require "mobile_lanes"
@@ -174,7 +179,7 @@ Every lane is [tested against stubs](fastlane/test/Fastfile_test.rb) here, becau
 |---|---|---|
 | Build steps are Fastlane lanes, not YAML | They run the same on a laptop, and moving to another CI is a small job | One more tool to know |
 | Apps get the lanes as a gem | `Gemfile.lock` pins the exact version, and Dependabot can update it. Fastlane's own `import_from_git` can only pin a tag or a branch | Each app has two versions to keep in step, this gem and the pipelines. Both use the same tag |
-| Apps pin the workflows to a commit, with the version in a comment | What ran yesterday runs today, and every update is a pull request that gets tested first | A fix waits until each app merges its Dependabot pull request. `@v2`, a tag that moves, is there for apps that want fixes right away |
+| Apps pin the workflows to a commit, with the version in a comment | What ran yesterday runs today, and every update is a pull request that gets tested first | A fix waits until each app merges its Dependabot pull request. `@v3`, a tag that moves, is there for apps that want fixes right away |
 | Third-party actions are pinned to a commit | A hijacked tag can't change what runs here | Updates come as pull requests from Dependabot |
 | Apps require one check, `flutter / passed` (`flutter` is the job name in `check.yml`) | Jobs can be added or renamed without touching each app's branch protection | You open the run to see which job failed |
 | A known vulnerability fails the check | It gets fixed or ruled out before merge | A new report can block a pull request that didn't cause it |
@@ -198,9 +203,9 @@ To close the last two, Android can build in a container pinned to a digest with 
 
 ## Limits
 
-- **Flutter only, with one app ID and no flavors or app extensions.** An app with those replaces the `build` lane with `override_lane`.
+- **One app ID, with no flavors or app extensions.** An app with those replaces the `build` lane with `override_lane`.
 - **In a private repo, apps need GitHub Enterprise Cloud.** GitHub only offers proof of origin and approvals there, or in public repos. A company's own copy also has to change the repo name in the two verify steps.
-- **Promotion hasn't run against the real stores.** The demo app stays in beta, so only its lanes and checks are tested.
+- **Promotion hasn't run against the real stores.** The demo app stays in beta, so only its lanes and checks are tested. The native apps stop earlier, after the scan.
 - **An Android app whose version code is already higher than a timestamp can't switch to them.** Play refuses a lower number, and date-based codes like `2026122301` are higher.
 - **An App Store update needs "What's New" text,** in the app's `fastlane/metadata/en-US/release_notes.txt`.
 - **Gradle dependencies are only scanned if the app keeps a checksum list,** `android/gradle/verification-metadata.xml`. Flutter doesn't make one. The demo app shows how.
@@ -232,6 +237,6 @@ To close the last two, Android can build in a container pinned to a digest with 
 mise run release v1.2.3 notes.md
 ```
 
-It tags the tip of `main`, never a branch, and only if the checks passed there. It also publishes the notes and moves `v2`. Only admins can create a version or move `v2`, and nobody can move or delete an exact version. `mise run github` sets those rules.
+It tags the tip of `main`, never a branch, and only if the checks passed there. It also publishes the notes and moves the major tag, like `v3`. Only admins can create a version or move that tag, and nobody can move or delete an exact version. `mise run github` sets those rules.
 
-A change that makes apps edit their files or settings is a new major version. `v2` was one: it renamed the `store` environment to `beta`. A new check that can fail an app is one too. v1.3.0 and v1.4.0 added checks in a minor version, and I wouldn't do that again.
+A change that makes apps edit their files or settings is a new major version. `v3` was one: it renamed the release and promote workflows, so native apps can use them too. A new check that can fail an app is one too. v1.3.0 and v1.4.0 added checks in a minor version, and I wouldn't do that again.

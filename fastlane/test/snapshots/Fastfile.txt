@@ -1,3 +1,5 @@
+# Flutter app
+
 ios certificates
   app_store_connect_api_key
     key_id: "fake ASC_KEY_ID"
@@ -113,6 +115,159 @@ android build
     "--dart-define=GIT_SHA=abc1234"
   cp
     "../build/app/outputs/bundle/release/app-release.aab"
+    "../build/app.aab"
+  sh
+    "keytool"
+    "-printcert"
+    "-rfc"
+    "-jarfile"
+    "../build/app.aab"
+    log: false
+  sh
+    "keytool"
+    "-exportcert"
+    "-rfc"
+    "-keystore"
+    "fake KEYSTORE_PATH"
+    "-alias"
+    "fake KEY_ALIAS"
+    "-storepass:env"
+    "KEYSTORE_PASSWORD"
+    log: false
+
+android upload
+  upload_to_play_store
+    track: "internal"
+    aab: "build/app.aab"
+    json_key_data: "fake PLAY_JSON_KEY"
+    release_status: "draft"
+    skip_upload_metadata: true
+    skip_upload_images: true
+    skip_upload_screenshots: true
+    skip_upload_changelogs: true
+
+android promote
+  upload_to_play_store
+    track: "internal"
+    track_promote_to: "production"
+    track_promote_force: true
+    version_name: "1.2.3"
+    version_code: 1790000000
+    rollout: "0.05"
+    json_key_data: "fake PLAY_JSON_KEY"
+    skip_upload_apk: true
+    skip_upload_aab: true
+    skip_upload_metadata: true
+    skip_upload_images: true
+    skip_upload_screenshots: true
+    skip_upload_changelogs: true
+
+# Native app
+
+ios test
+  run_tests
+    project: "App.xcodeproj"
+    scheme: "App"
+
+ios certificates
+  app_store_connect_api_key
+    key_id: "fake ASC_KEY_ID"
+    issuer_id: "fake ASC_ISSUER_ID"
+    key_content: "fake ASC_KEY_P8"
+    is_key_content_base64: true
+  match
+    type: "appstore"
+
+ios build
+  setup_ci
+  match
+    type: "appstore"
+    readonly: true
+  update_code_signing_settings
+    path: "App.xcodeproj"
+    targets: ["App"]
+    build_configurations: ["Release"]
+    use_automatic_signing: false
+    team_id: "TEAM123456"
+    code_sign_identity: "Apple Distribution"
+    profile_name: "match AppStore com.example.app"
+  build_app
+    project: "App.xcodeproj"
+    scheme: "App"
+    xcargs: "MARKETING_VERSION=1.2.3 CURRENT_PROJECT_VERSION=1790000000 GIT_SHA=abc1234"
+    export_method: "app-store"
+    output_directory: "build"
+    output_name: "app.ipa"
+
+ios upload
+  app_store_connect_api_key
+    key_id: "fake ASC_KEY_ID"
+    issuer_id: "fake ASC_ISSUER_ID"
+    key_content: "fake ASC_KEY_P8"
+    is_key_content_base64: true
+  upload_to_testflight
+    ipa: "build/app.ipa"
+    skip_waiting_for_build_processing: true
+
+ios promote
+  app_store_connect_api_key
+    key_id: "fake ASC_KEY_ID"
+    issuer_id: "fake ASC_ISSUER_ID"
+    key_content: "fake ASC_KEY_P8"
+    is_key_content_base64: true
+  upload_to_app_store
+    app_version: "1.2.3"
+    build_number: "1790000000"
+    skip_binary_upload: true
+    skip_screenshots: true
+    submit_for_review: true
+    automatic_release: true
+    phased_release: true
+    precheck_include_in_app_purchases: false
+    force: true
+
+ios beta
+  setup_ci
+  match
+    type: "appstore"
+    readonly: true
+  update_code_signing_settings
+    path: "App.xcodeproj"
+    targets: ["App"]
+    build_configurations: ["Release"]
+    use_automatic_signing: false
+    team_id: "TEAM123456"
+    code_sign_identity: "Apple Distribution"
+    profile_name: "match AppStore com.example.app"
+  build_app
+    project: "App.xcodeproj"
+    scheme: "App"
+    xcargs: "MARKETING_VERSION=1.2.3 CURRENT_PROJECT_VERSION=1790000000 GIT_SHA=abc1234"
+    export_method: "app-store"
+    output_directory: "build"
+    output_name: "app.ipa"
+  app_store_connect_api_key
+    key_id: "fake ASC_KEY_ID"
+    issuer_id: "fake ASC_ISSUER_ID"
+    key_content: "fake ASC_KEY_P8"
+    is_key_content_base64: true
+  upload_to_testflight
+    ipa: "build/app.ipa"
+    skip_waiting_for_build_processing: true
+
+android test
+  sh
+    "./gradlew"
+    ":app:lintDebug"
+    ":app:testDebugUnitTest"
+    ":app:assembleDebug"
+
+android build
+  sh
+    "./gradlew"
+    ":app:bundleRelease"
+  cp
+    "../app/build/outputs/bundle/release/app-release.aab"
     "../build/app.aab"
   sh
     "keytool"

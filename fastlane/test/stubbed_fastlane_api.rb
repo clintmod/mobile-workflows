@@ -5,6 +5,7 @@ require "fileutils"
 
 $calls = [] # [lane, action, positional arguments, options]
 $lanes = {}
+$app = nil # the folder of a made-up app
 $sh_output = ->(_command) { "" } # what a shell command prints. A test can change it
 
 module UI
@@ -16,7 +17,7 @@ module SharedValues
 end
 
 ACTIONS = %i[
-  app_store_connect_api_key build_app match setup_ci sh
+  app_store_connect_api_key build_app match run_tests setup_ci sh
   update_code_signing_settings upload_to_app_store upload_to_play_store upload_to_testflight
 ].freeze
 
@@ -28,6 +29,7 @@ ACTIONS.each do |action|
   end
 end
 
+def FileUtils.mkdir_p(_dir) = nil
 def FileUtils.cp(from, to) = $calls << [$lane, :cp, [from, to], {}]
 
 def desc(_text) = nil
@@ -47,5 +49,5 @@ end
 
 def run_lane(name)
   $lane = name
-  Dir.chdir(__dir__) { $lanes.fetch(name).call } # Fastlane runs lanes from this folder
+  Dir.chdir("#{$app}/fastlane") { $lanes.fetch(name).call } # Fastlane runs lanes from this folder
 end

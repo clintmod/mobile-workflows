@@ -25,7 +25,6 @@ end
 
 # Fastlane runs shell commands from ./fastlane, so step up to the app first.
 def flutter_build(*args)
-  commit = ENV["GITHUB_SHA"] || last_git_commit[:commit_hash]
   Dir.chdir("..") do
     sh("flutter", "build", *args, "--release", "--build-number=#{build_number}",
        "--dart-define=BUILD_NUMBER=#{build_number}", "--dart-define=GIT_SHA=#{commit}")
@@ -43,6 +42,33 @@ def use_api_key
   )
 end
 
+# A Flutter app and a native app are built differently. After that, everything is the same.
+def flutter? = File.exist?("../pubspec.yaml")
+
+def commit = ENV["GITHUB_SHA"] || last_git_commit[:commit_hash]
+
+# The path of the Xcode project, without its extension. The project, scheme and target share a name.
+def xcode_project
+  return "ios/Runner" if flutter?
+
+  projects = Dir["../*.xcodeproj"]
+  UI.user_error!("Expected one .xcodeproj next to fastlane/, but found #{projects.size}") unless projects.one?
+  File.basename(projects.first, ".xcodeproj")
+end
+
+# A project that uses CocoaPods has a workspace too, and has to be built with it.
+def xcode_options
+  path = xcode_project
+  file = File.exist?("../#{path}.xcworkspace") ? { workspace: "#{path}.xcworkspace" } : { project: "#{path}.xcodeproj" }
+  { **file, scheme: File.basename(path) }
+end
+
+def gradle_build(*tasks)
+  ENV["BUILD_NUMBER"] = build_number # app/build.gradle.kts reads these two, and VERSION
+  ENV["GIT_SHA"] = commit
+  Dir.chdir("..") { sh("./gradlew", *tasks) }
+end
+
 # Flutter's template signs with a debug key unless the app's Gradle file says otherwise, and
 # nothing complains until Play refuses the file.
 def check_upload_key(aab)
@@ -52,10 +78,15 @@ def check_upload_key(aab)
   certificate = /-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----/m
   return if signed[certificate] && signed[certificate].split == ours[certificate].to_s.split
 
-  UI.user_error!("The app isn't signed with your upload key. Does android/app/build.gradle.kts read KEYSTORE_PATH?")
+  UI.user_error!("The app isn't signed with your upload key. Does app/build.gradle.kts read KEYSTORE_PATH?")
 end
 
 platform :ios do
+  desc "Run a native app's tests on a simulator. A Flutter app uses `flutter test`"
+  lane :test do
+    run_tests(**xcode_options)
+  end
+
   desc "Make the certificate and profile, or fetch them if they exist. For a laptop: CI only reads them"
   lane :certificates do
     require_env!("MATCH_PASSWORD")
@@ -65,14 +96,14 @@ platform :ios do
 
   desc "Build and sign build/app.ipa"
   lane :build do
-    require_env!("MATCH_PASSWORD")
+    require_env!("MATCH_PASSWORD", *("VERSION" unless flutter?))
     setup_ci # temporary keychain, so signing can't hang on a password prompt. CI only
     match(type: "appstore", readonly: true) # only the certificates lane may make new ones
 
     # CI needs manual signing. This edits the Xcode project, so don't commit that change.
     update_code_signing_settings(
-      path: "ios/Runner.xcodeproj",
-      targets: ["Runner"],
+      path: "#{xcode_project}.xcodeproj",
+      targets: [File.basename(xcode_project)],
       build_configurations: ["Release"],
       use_automatic_signing: false,
       team_id: ENV["sigh_#{app_id}_appstore_team-id"], # match sets this
@@ -80,10 +111,14 @@ platform :ios do
       profile_name: lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING][app_id]
     )
 
-    flutter_build("ios", "--config-only", "--no-codesign") # writes the version for Xcode
+    if flutter?
+      flutter_build("ios", "--config-only", "--no-codesign") # writes the version for Xcode
+    else
+      version = { xcargs: "MARKETING_VERSION=#{ENV['VERSION']} CURRENT_PROJECT_VERSION=#{build_number} GIT_SHA=#{commit}" }
+    end
     build_app(
-      workspace: "ios/Runner.xcworkspace",
-      scheme: "Runner",
+      **xcode_options,
+      **version.to_h,
       export_method: "app-store",
       output_directory: "build",
       output_name: "app.ipa"
@@ -123,12 +158,24 @@ platform :ios do
 end
 
 platform :android do
+  desc "Lint, test and build a native app. A Flutter app uses `flutter test`"
+  lane :test do
+    gradle_build(":app:lintDebug", ":app:testDebugUnitTest", ":app:assembleDebug")
+  end
+
   desc "Build and sign build/app.aab"
   lane :build do
-    # android/app/build.gradle.kts reads these
-    require_env!("KEYSTORE_PATH", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
-    flutter_build("appbundle")
-    FileUtils.cp("../build/app/outputs/bundle/release/app-release.aab", "../build/app.aab")
+    # app/build.gradle.kts reads these
+    require_env!("KEYSTORE_PATH", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD", *("VERSION" unless flutter?))
+    if flutter?
+      flutter_build("appbundle")
+      output = "../build/app/outputs"
+    else
+      gradle_build(":app:bundleRelease")
+      output = "../app/build/outputs"
+      FileUtils.mkdir_p("../build")
+    end
+    FileUtils.cp("#{output}/bundle/release/app-release.aab", "../build/app.aab")
     check_upload_key("../build/app.aab")
   end
 

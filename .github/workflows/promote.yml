@@ -2,7 +2,7 @@
 # that the release of this tag put in beta, and tells the stores to release that one.
 #
 # Start it on a version tag. To raise the Play rollout, run it again with a bigger number.
-name: Flutter promote
+name: Promote
 
 on:
   workflow_call:
