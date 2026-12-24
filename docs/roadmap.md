@@ -8,7 +8,7 @@ None of this is built yet. It's what I'd add, and why.
 
 ## Next
 
-- **Test each change here against a real app.** The checks in this repo lint the workflows and test the lanes, but they don't run the workflows. Starting with v3.1.0, I run a full release of each demo app on the exact commit before I publish it. That should be automatic.
+- **Test each change here against a real app.** The checks in this repo lint the workflows and test the lanes, but they don't run the workflows. For v3.1.0, I ran a full release of each demo app before I published it. That should happen for every version, automatically.
 - **Release notes in the stores.** Each release already gets a GitHub Release, with notes from the merged pull requests. They'd also go to TestFlight's "What to Test" and to Play.
 - **Crash symbols,** saved with every release and sent to the crash tool. Without them a production crash can be unreadable, and they can't always be recreated later. At Ally I sent them to Dynatrace from CI.
 - **More checks on the signed app.** MobSF looks for security problems. I'd also stop a release that has the wrong ID or certificate, asks for a new permission, or grows too much.

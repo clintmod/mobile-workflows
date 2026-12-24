@@ -31,7 +31,7 @@ permissions:
   contents: read
 jobs:
   flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/promote.yml@<commit> # v3.1.0
+    uses: clintmod/mobile-workflows/.github/workflows/promote.yml@<commit> # v3.1.1
     permissions:
       contents: write # marks the GitHub Release as the latest
     with:

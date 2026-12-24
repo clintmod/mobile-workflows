@@ -107,7 +107,7 @@ platform :ios do
   lane :certificates do
     require_env!("MATCH_PASSWORD")
     use_api_key
-    match(type: "appstore")
+    match(type: "appstore", readonly: false) # an app's Matchfile should say `readonly true`
   end
 
   desc "Build and sign build/app.ipa"
