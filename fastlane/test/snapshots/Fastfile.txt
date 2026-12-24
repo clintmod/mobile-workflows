@@ -8,6 +8,7 @@ ios certificates
     is_key_content_base64: true
   match
     type: "appstore"
+    readonly: false
 
 ios build
   setup_ci
@@ -177,6 +178,7 @@ ios certificates
     is_key_content_base64: true
   match
     type: "appstore"
+    readonly: false
 
 ios build
   setup_ci

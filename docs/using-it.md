@@ -85,7 +85,7 @@ require "mobile_lanes"
 import MobileLanes::FASTFILE
 ```
 
-An app keeps only what's its own: its ID in `Appfile`, and where its certificates live in `Matchfile`. If one app needs something different, it replaces that lane with `override_lane` and still shares the rest.
+An app keeps only what's its own: its ID in `Appfile`, and where its certificates live in `Matchfile`. That also says `readonly true`, because `match` makes new certificates by default. Only the `certificates` lane may. If one app needs something different, it replaces that lane with `override_lane` and still shares the rest.
 
 Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, because a mistake would reach every app. I started testing Fastfiles at Flowcast, then took it to Ally and Levi's.
 
