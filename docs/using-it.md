@@ -20,7 +20,7 @@ permissions:
   contents: read
 jobs:
   flutter: # or ios, with ios-check.yml, or android, with android-check.yml
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v3.1.0
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v3.1.1
 ```
 
 The app needs these first:
@@ -45,7 +45,7 @@ permissions:
   contents: read
 jobs:
   flutter: # or ios, with ios-release.yml, or android, with android-release.yml
-    uses: clintmod/mobile-workflows/.github/workflows/release.yml@<commit> # v3.1.0
+    uses: clintmod/mobile-workflows/.github/workflows/release.yml@<commit> # v3.1.1
     permissions:
       contents: write # writes down which build shipped, in a GitHub Release
       id-token: write # signs the proof of origin
@@ -78,7 +78,7 @@ The lanes are a small gem in this repo. It brings Fastlane with it, so every app
 
 ```ruby
 # Gemfile
-gem "mobile_lanes", git: "https://github.com/clintmod/mobile-workflows", tag: "v3.1.0"
+gem "mobile_lanes", git: "https://github.com/clintmod/mobile-workflows", tag: "v3.1.1"
 
 # fastlane/Fastfile
 require "mobile_lanes"

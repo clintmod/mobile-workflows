@@ -48,7 +48,7 @@ permissions:
   contents: read
 jobs:
   flutter: # or ios, with ios-check.yml, or android, with android-check.yml
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v3.1.0
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v3.1.1
 ```
 
 That's the whole check for an app. [Using it](docs/using-it.md) covers what the app needs first, and how to call the release.
