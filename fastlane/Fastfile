@@ -9,12 +9,13 @@
 def app_id
   id = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier).to_s
   UI.user_error!("Set app_identifier in fastlane/Appfile") if id.empty?
-  id
+  return id
 end
 
 # CI makes the number once and passes it in, so iOS and Android match.
 def build_number
   @build_number ||= ENV["BUILD_NUMBER"] || Time.now.to_i.to_s
+  return @build_number
 end
 
 # Fail in the first second, not after a 20-minute build.
@@ -43,24 +44,33 @@ def use_api_key
 end
 
 # A Flutter app and a native app are built differently. After that, everything is the same.
-def flutter? = File.exist?("../pubspec.yaml")
+def flutter?
+  return File.exist?("../pubspec.yaml")
+end
 
-def commit = ENV["GITHUB_SHA"] || last_git_commit[:commit_hash]
+def commit
+  return ENV["GITHUB_SHA"] || last_git_commit[:commit_hash]
+end
 
 # The path of the Xcode project, without its extension. The project, scheme and target share a name.
 def xcode_project
   return "ios/Runner" if flutter?
 
   projects = Dir["../*.xcodeproj"]
-  UI.user_error!("Expected one .xcodeproj next to fastlane/, but found #{projects.size}") unless projects.one?
-  File.basename(projects.first, ".xcodeproj")
+  UI.user_error!("Expected one .xcodeproj next to fastlane/, but found #{projects.size}") unless projects.size == 1
+  return File.basename(projects.first, ".xcodeproj")
 end
 
 # A project that uses CocoaPods has a workspace too, and has to be built with it.
 def xcode_options
   path = xcode_project
-  file = File.exist?("../#{path}.xcworkspace") ? { workspace: "#{path}.xcworkspace" } : { project: "#{path}.xcodeproj" }
-  { **file, scheme: File.basename(path) }
+  options = { scheme: File.basename(path) }
+  if File.exist?("../#{path}.xcworkspace")
+    options[:workspace] = "#{path}.xcworkspace"
+  else
+    options[:project] = "#{path}.xcodeproj"
+  end
+  return options
 end
 
 def gradle_build(*tasks)
@@ -69,16 +79,22 @@ def gradle_build(*tasks)
   Dir.chdir("..") { sh("./gradlew", *tasks) }
 end
 
+# keytool prints other text around the certificate, and its line endings vary.
+def find_certificate(text)
+  certificate = text[/-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----/m]
+  UI.user_error!("The app isn't signed with your upload key: keytool found no certificate") if certificate.nil?
+  return certificate.gsub(/\s/, "")
+end
+
 # Flutter's template signs with a debug key unless the app's Gradle file says otherwise, and
 # nothing complains until Play refuses the file.
 def check_upload_key(aab)
   signed = sh("keytool", "-printcert", "-rfc", "-jarfile", aab, log: false)
   ours = sh("keytool", "-exportcert", "-rfc", "-keystore", ENV["KEYSTORE_PATH"], "-alias", ENV["KEY_ALIAS"],
             "-storepass:env", "KEYSTORE_PASSWORD", log: false)
-  certificate = /-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----/m
-  return if signed[certificate] && signed[certificate].split == ours[certificate].to_s.split
-
-  UI.user_error!("The app isn't signed with your upload key. Does app/build.gradle.kts read KEYSTORE_PATH?")
+  if find_certificate(signed) != find_certificate(ours)
+    UI.user_error!("The app isn't signed with your upload key. Does app/build.gradle.kts read KEYSTORE_PATH?")
+  end
 end
 
 platform :ios do
@@ -96,7 +112,8 @@ platform :ios do
 
   desc "Build and sign build/app.ipa"
   lane :build do
-    require_env!("MATCH_PASSWORD", *("VERSION" unless flutter?))
+    require_env!("MATCH_PASSWORD")
+    require_env!("VERSION") unless flutter? # Flutter reads its version from pubspec.yaml
     setup_ci # temporary keychain, so signing can't hang on a password prompt. CI only
     match(type: "appstore", readonly: true) # only the certificates lane may make new ones
 
@@ -111,14 +128,14 @@ platform :ios do
       profile_name: lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING][app_id]
     )
 
+    options = xcode_options
     if flutter?
       flutter_build("ios", "--config-only", "--no-codesign") # writes the version for Xcode
     else
-      version = { xcargs: "MARKETING_VERSION=#{ENV['VERSION']} CURRENT_PROJECT_VERSION=#{build_number} GIT_SHA=#{commit}" }
+      options[:xcargs] = "MARKETING_VERSION=#{ENV['VERSION']} CURRENT_PROJECT_VERSION=#{build_number} GIT_SHA=#{commit}"
     end
     build_app(
-      **xcode_options,
-      **version.to_h,
+      **options,
       export_method: "app-store",
       output_directory: "build",
       output_name: "app.ipa"
@@ -166,7 +183,8 @@ platform :android do
   desc "Build and sign build/app.aab"
   lane :build do
     # app/build.gradle.kts reads these
-    require_env!("KEYSTORE_PATH", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD", *("VERSION" unless flutter?))
+    require_env!("KEYSTORE_PATH", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
+    require_env!("VERSION") unless flutter? # Flutter reads its version from pubspec.yaml
     if flutter?
       flutter_build("appbundle")
       output = "../build/app/outputs"
@@ -198,9 +216,9 @@ platform :android do
   desc "Release a build from internal testing to ROLLOUT percent of users. Run it again to raise that"
   lane :promote do
     require_env!("VERSION", "BUILD_NUMBER", "PLAY_JSON_KEY", "ROLLOUT")
-    percent = Float(ENV["ROLLOUT"], exception: false)
+    percent = ENV["ROLLOUT"].to_f # 0 if it isn't a number
     # Fastlane reads 0 as everyone.
-    UI.user_error!("ROLLOUT has to be from 1 to 100, not #{ENV['ROLLOUT']}") unless percent&.between?(1, 100)
+    UI.user_error!("ROLLOUT has to be from 1 to 100, not #{ENV['ROLLOUT']}") unless percent.between?(1, 100)
     upload_to_play_store(
       track: "internal",
       track_promote_to: "production",
