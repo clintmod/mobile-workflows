@@ -44,6 +44,7 @@ class FastfileTest < Test::Unit::TestCase
     ENV["VERSION"] = "1.2.3"
     ENV["ROLLOUT"] = "5"
     ENV.delete("PLAY_RELEASE_STATUS")
+    TOPLEVEL_BINDING.receiver.instance_variable_set(:@build_number, nil) # the Fastfile remembers it
     $calls.clear
   end
 
@@ -144,6 +145,21 @@ class FastfileTest < Test::Unit::TestCase
     ENV.delete("GITHUB_SHA")
     run_lane("android build")
     assert_include $calls.first[2], "--dart-define=GIT_SHA=def5678"
+  end
+
+  def test_a_laptop_build_uses_the_time_as_its_build_number
+    ENV.delete("BUILD_NUMBER")
+    before = Time.now.to_i
+    run_lane("android build")
+    number = $calls.first[2].grep(/^--build-number=/).first.delete_prefix("--build-number=")
+    assert_match(/^\d+$/, number)
+    assert_include before..Time.now.to_i, number.to_i
+  end
+
+  def test_an_app_without_an_identifier_stops_the_build
+    File.write("#{$app}/fastlane/Appfile", "")
+    assert_raise_message("Set app_identifier in fastlane/Appfile") { run_lane("ios build") }
+    assert_not_include actions, :build_app
   end
 
   def test_promoting_never_builds_signs_or_uploads_a_file
