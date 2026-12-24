@@ -28,4 +28,5 @@ jobs:
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler-cache: true
-      - run: bundle exec ruby fastlane/test/Fastfile_test.rb
+      - name: Test every Fastlane lane
+        run: bundle exec ruby fastlane/test/Fastfile_test.rb
