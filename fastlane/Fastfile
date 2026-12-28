@@ -177,7 +177,7 @@ end
 platform :android do
   desc "Lint, test and build a native app. A Flutter app uses `flutter test`"
   lane :test do
-    gradle_build(":app:lintDebug", ":app:testDebugUnitTest", ":app:assembleDebug")
+    gradle_build(":app:lintDebug", ":app:testDebugUnitTestz", ":app:assembleDebug")
   end
 
   desc "Build and sign build/app.aab"
