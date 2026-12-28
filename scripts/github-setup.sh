@@ -33,7 +33,7 @@ rule "Protect main" '{
       "required_review_thread_resolution": true, "allowed_merge_methods": ["squash"]}},
     {"type": "required_status_checks", "parameters": {
       "strict_required_status_checks_policy": false,
-      "required_status_checks": [{"context": "lint", "integration_id": 15368}]}}
+      "required_status_checks": [{"context": "passed", "integration_id": 15368}]}}
   ]
 }'
 

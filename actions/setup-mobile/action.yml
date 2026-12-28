@@ -8,6 +8,9 @@ inputs:
   gems:
     description: Install Ruby and Fastlane from the app's Gemfile.lock
     default: "true"
+  lanes-from-here:
+    description: Use the Fastlane lanes in this repo, not the version in the app's Gemfile. Only for testing this repo
+    default: "false"
   java:
     description: Install Java and set up Gradle caching
     default: "false"
@@ -36,6 +39,16 @@ runs:
       uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
       with:
         bundler-cache: true
+    # GitHub downloads this whole repo to run this action, so the lanes are already on the runner.
+    - if: inputs.gems == 'true' && inputs.lanes-from-here == 'true'
+      shell: bash
+      run: |
+        lanes=$(cd "$GITHUB_ACTION_PATH/../../fastlane" && pwd)
+        sed -i.bak "s|^gem \"mobile_lanes\".*|gem \"mobile_lanes\", path: \"$lanes\"|" Gemfile
+        bundle config set --local deployment false # it stops Bundler from accepting the change
+        bundle config set --local frozen false
+        bundle install
+        test "$(bundle info mobile_lanes --path)" = "$lanes"
 
     - if: inputs.java == 'true'
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
