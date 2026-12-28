@@ -16,8 +16,8 @@ git fetch --quiet --tags --force origin main
 commit=$(git rev-parse origin/main)
 major=${version%%.*}
 
-result=$(gh api "repos/$repo/commits/$commit/check-runs?check_name=lint" --jq '.check_runs[0].conclusion')
-[ "$result" = success ] || fail "The lint check on main hasn't passed (${result:-not run})"
+result=$(gh api "repos/$repo/commits/$commit/check-runs?check_name=passed" --jq '.check_runs[0].conclusion')
+[ "$result" = success ] || fail "The checks on main haven't passed (${result:-not run})"
 
 if [ "$(git rev-parse --quiet --verify "$version^{commit}")" = "$commit" ] &&
   ! gh release view "$version" --repo "$repo" >/dev/null 2>&1; then

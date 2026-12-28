@@ -18,6 +18,10 @@ on:
         description: Leave empty to use the version in the app's .xcode-version file
         type: string
         default: ""
+      repository:
+        description: The app to check. Only for testing this repo. Leave empty for the app that calls this
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -25,6 +29,8 @@ permissions:
 jobs:
   source:
     uses: $/.github/workflows/scan-source.yml # $/ = the repo this file is in, at the same version
+    with:
+      repository: ${{ inputs.repository }}
 
   analyze:
     runs-on: ubuntu-26.04
@@ -32,6 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          repository: ${{ inputs.repository || github.repository }}
           persist-credentials: false
       - uses: $/actions/setup-mobile
         with:
@@ -49,6 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          repository: ${{ inputs.repository || github.repository }}
           persist-credentials: false
       - uses: $/actions/setup-mobile
         with:
@@ -62,6 +70,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          repository: ${{ inputs.repository || github.repository }}
           persist-credentials: false
       - uses: $/actions/setup-mobile
         with:
@@ -76,6 +85,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          repository: ${{ inputs.repository || github.repository }}
           persist-credentials: false
       - uses: $/actions/setup-mobile
         with:

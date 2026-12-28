@@ -12,6 +12,7 @@
 | Apps require one check, `flutter / passed` (`flutter` is the job name in `check.yml`) | Jobs can be added or renamed without touching each app's branch protection | You open the run to see which job failed |
 | A known vulnerability fails the check | It gets fixed or ruled out before merge | A new report can block a pull request that didn't cause it |
 | An upload doesn't wait for Apple to process the build | Processing can take a while, and a Mac costs money the whole time | If Apple rejects the build afterwards, the release still says it shipped. The fix needs a new version |
+| A pull request here runs the checks on the demo apps | The shared repo checks out each app and runs the new version on it, so nobody has to open a test branch in every app | A Mac and about 6 minutes each time. If a demo app breaks by itself, changes here wait for the fix |
 | Debug builds on every pull request | Compile errors show up before merge | Two more jobs, one of them on a Mac |
 
 ## What's pinned, and what isn't
