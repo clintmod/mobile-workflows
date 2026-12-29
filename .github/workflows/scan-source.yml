@@ -39,7 +39,7 @@ jobs:
           -color -ignore 'unexpected key "queue"' -ignore 'unexpected key "cache-mode"'
 
   # SAST for the native side: Kotlin, Swift, the Android manifest and Info.plist. It has no
-  # Dart rules. An app can ignore a rule, and say why, in its .mobsf file.
+  # Dart or JavaScript rules. An app can ignore a rule, and say why, in its .mobsf file.
   sast:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -50,8 +50,8 @@ jobs:
           persist-credentials: false
       - run: docker run --rm -v "$PWD:/repo:ro" opensecurity/mobsfscan:1.2.0@sha256:cbad40d0887a18bfc391f8863eb4188382eda5f95f5bdae24a15ad6033592850 --exit-warning /repo
 
-  # Known vulnerabilities in anything with a lockfile: Dart packages, gems, pods. Android libraries
-  # too, if the app keeps a checksum list.
+  # Known vulnerabilities in anything with a lockfile: Dart and npm packages, gems, pods. Android
+  # libraries too, if the app keeps a checksum list.
   dependencies:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -73,7 +73,7 @@ jobs:
           persist-credentials: false
       - uses: $/actions/setup-mobile
         with:
-          flutter: "false"
+          framework: "false"
           lanes-from-here: ${{ inputs.repository != '' }}
       - run: bundle exec fastlane lanes # loads the shared lanes with this app's settings, but runs none
       - if: hashFiles('fastlane/Fastfile_test.rb') != ''

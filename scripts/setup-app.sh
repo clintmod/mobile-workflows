@@ -7,7 +7,7 @@
 #   production: the same as beta, for promoting to the public stores
 #   releases: once published, nobody can change its files, which say what build a version is
 #
-#   setup-app.sh OWNER/APP JOB    JOB is the job name in the app's check.yml, like flutter
+#   setup-app.sh OWNER/APP JOB    JOB is the job name in the app's check.yml, like flutter or react-native
 set -euo pipefail
 
 [ $# -eq 2 ] || { echo "Usage: $0 OWNER/APP JOB" >&2; exit 1; }

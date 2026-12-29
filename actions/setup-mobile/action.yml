@@ -2,8 +2,8 @@ name: Set up a mobile build
 description: Installs only what the job needs, with caching
 
 inputs:
-  flutter:
-    description: Install Flutter, at the exact version in the app's pubspec.yaml. Without that file, it's a native app and this does nothing
+  framework:
+    description: Install Flutter, or Node and the JavaScript packages for React Native, at the app's exact versions. Does nothing for a native app
     default: "true"
   gems:
     description: Install Ruby and Fastlane from the app's Gemfile.lock
@@ -58,28 +58,43 @@ runs:
     - if: inputs.java == 'true'
       uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
+    # The same test as react_native? in fastlane/Fastfile.
+    - if: inputs.framework == 'true'
+      id: react-native
+      shell: bash
+      run: |
+        if [ -f package.json ] && grep -q '"react-native"' package.json; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.react-native.outputs.found == 'true'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: mise.toml
+        cache: npm
+    - if: steps.react-native.outputs.found == 'true'
+      shell: bash
+      run: npm ci
+
     # The Flutter action caches with an action it doesn't pin. So ask it only for the paths and
     # keys, cache them with a pinned one, and then let it install.
-    - if: inputs.flutter == 'true' && hashFiles('pubspec.yaml') != ''
+    - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != ''
       id: flutter
       uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
       with:
         flutter-version-file: pubspec.yaml
         dry-run: true
-    - if: inputs.flutter == 'true' && hashFiles('pubspec.yaml') != ''
+    - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.flutter.outputs.CACHE-PATH }}
         key: ${{ steps.flutter.outputs.CACHE-KEY }}
-    - if: inputs.flutter == 'true' && hashFiles('pubspec.yaml') != ''
+    - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.flutter.outputs.PUB-CACHE-PATH }}
         key: ${{ steps.flutter.outputs.PUB-CACHE-KEY }}-${{ hashFiles('pubspec.lock') }}
-    - if: inputs.flutter == 'true' && hashFiles('pubspec.yaml') != ''
+    - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != ''
       uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
       with:
         flutter-version-file: pubspec.yaml
-    - if: inputs.flutter == 'true' && hashFiles('pubspec.yaml') != ''
+    - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != ''
       shell: bash
       run: flutter pub get --enforce-lockfile

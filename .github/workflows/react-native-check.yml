@@ -1,0 +1,109 @@
+# Every pull request to a React Native app. Needs no secrets, so it's safe for forks.
+name: React Native check
+
+on:
+  workflow_call:
+    inputs:
+      ios:
+        type: boolean
+        default: true
+      android:
+        type: boolean
+        default: true
+      xcode:
+        description: Leave empty to use the version in the app's .xcode-version file
+        type: string
+        default: ""
+      repository:
+        description: The app to check. Only for testing this repo. Leave empty for the app that calls this
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    uses: $/.github/workflows/scan-source.yml # $/ = the repo this file is in, at the same version
+    with:
+      repository: ${{ inputs.repository }}
+
+  # The app's own package.json says what these scripts run.
+  analyze:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          gems: "false"
+      - run: npm run lint
+      - run: npm run typecheck
+
+  test:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          gems: "false"
+      - run: npm test
+
+  build-android:
+    if: inputs.android
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          gems: "false"
+          java: "true"
+      # One kind of processor is enough to see that it compiles. A release builds all four.
+      - run: ./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64
+        working-directory: android
+
+  build-ios:
+    if: inputs.ios
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          gems: "false"
+          xcode: ${{ inputs.xcode }}
+      - run: npx --no react-native spm update --yes # downloads React Native's own iOS frameworks
+      - run: npx --no react-native build-ios --mode Debug # for a simulator
+
+  # The one check to require in branch protection. Jobs above can be added or renamed
+  # without touching the settings of every app.
+  passed:
+    if: always()
+    needs: [source, analyze, test, build-android, build-ios]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      # A skipped job is a failure, unless the app turned that platform off.
+      - run: |
+          jq --exit-status --argjson ios "$IOS" --argjson android "$ANDROID" 'to_entries | all(
+            .value.result == "success"
+            or (.value.result == "skipped" and ((.key == "build-ios" and ($ios | not)) or (.key == "build-android" and ($android | not))))
+          )' <<<"$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          IOS: ${{ inputs.ios }}
+          ANDROID: ${{ inputs.android }}

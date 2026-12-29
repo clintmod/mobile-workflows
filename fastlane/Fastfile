@@ -43,9 +43,20 @@ def use_api_key
   )
 end
 
-# A Flutter app and a native app are built differently. After that, everything is the same.
+# Flutter, React Native and native apps are built differently. After that, everything is the same.
 def flutter?
   return File.exist?("../pubspec.yaml")
+end
+
+# A native app can have a package.json too, for its tools.
+def react_native?
+  return File.exist?("../package.json") && File.read("../package.json").include?('"react-native"')
+end
+
+# React Native's iOS frameworks aren't in the app's repo. This downloads the version in
+# package-lock.json, and links the app's native libraries.
+def add_react_native_frameworks
+  Dir.chdir("..") { sh("npx", "--no", "react-native", "spm", "update", "--yes") }
 end
 
 def commit
@@ -56,9 +67,10 @@ end
 def xcode_project
   return "ios/Runner" if flutter?
 
-  projects = Dir["../*.xcodeproj"]
-  UI.user_error!("Expected one .xcodeproj next to fastlane/, but found #{projects.size}") unless projects.size == 1
-  return File.basename(projects.first, ".xcodeproj")
+  projects = Dir[react_native? ? "../ios/*.xcodeproj" : "../*.xcodeproj"]
+  place = react_native? ? "in ios/" : "next to fastlane/"
+  UI.user_error!("Expected one .xcodeproj #{place}, but found #{projects.size}") unless projects.size == 1
+  return projects.first.delete_prefix("../").delete_suffix(".xcodeproj")
 end
 
 # A project that uses CocoaPods has a workspace too, and has to be built with it.
@@ -73,10 +85,15 @@ def xcode_options
   return options
 end
 
+# The folder with gradlew in it.
+def gradle_folder
+  return react_native? ? "../android" : ".."
+end
+
 def gradle_build(*tasks)
   ENV["BUILD_NUMBER"] = build_number # app/build.gradle.kts reads these two, and VERSION
   ENV["GIT_SHA"] = commit
-  Dir.chdir("..") { sh("./gradlew", *tasks) }
+  Dir.chdir(gradle_folder) { sh("./gradlew", *tasks) }
 end
 
 # keytool prints other text around the certificate, and its line endings vary.
@@ -98,7 +115,7 @@ def check_upload_key(aab)
 end
 
 platform :ios do
-  desc "Run a native app's tests on a simulator. A Flutter app uses `flutter test`"
+  desc "Run a native app's tests on a simulator. A Flutter app uses `flutter test`, and React Native `npm test`"
   lane :test do
     run_tests(**xcode_options)
   end
@@ -128,6 +145,7 @@ platform :ios do
       profile_name: lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING][app_id]
     )
 
+    add_react_native_frameworks if react_native?
     options = xcode_options
     if flutter?
       flutter_build("ios", "--config-only", "--no-codesign") # writes the version for Xcode
@@ -175,7 +193,7 @@ platform :ios do
 end
 
 platform :android do
-  desc "Lint, test and build a native app. A Flutter app uses `flutter test`"
+  desc "Lint, test and build a native app. A Flutter app uses `flutter test`, and React Native `npm test`"
   lane :test do
     gradle_build(":app:lintDebug", ":app:testDebugUnitTest", ":app:assembleDebug")
   end
@@ -190,7 +208,7 @@ platform :android do
       output = "../build/app/outputs"
     else
       gradle_build(":app:bundleRelease")
-      output = "../app/build/outputs"
+      output = "#{gradle_folder}/app/build/outputs"
       FileUtils.mkdir_p("../build")
     end
     FileUtils.cp("#{output}/bundle/release/app-release.aab", "../build/app.aab")

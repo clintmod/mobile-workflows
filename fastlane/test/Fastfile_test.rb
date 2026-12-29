@@ -31,8 +31,12 @@ class FastfileTest < Test::Unit::TestCase
   # What makes an app one kind or the other is its files.
   APPS = {
     "Flutter" => %w[pubspec.yaml ios/Runner.xcodeproj ios/Runner.xcworkspace],
+    "React Native" => %w[package.json ios/App.xcodeproj android/app],
     "Native" => %w[App.xcodeproj]
   }.freeze
+
+  # Only package.json gets read. The others just have to be there.
+  FILES = { "package.json" => '{ "dependencies": { "react-native": "0.89.1" } }' }.freeze
 
   def setup
     make_app("Flutter")
@@ -120,13 +124,37 @@ class FastfileTest < Test::Unit::TestCase
     assert_raise_message(/isn't signed with your upload key/) { run_lane("android build") }
   end
 
-  def test_a_native_app_needs_a_version
-    make_app("Native")
+  def test_an_app_without_a_pubspec_needs_a_version
     ENV["VERSION"] = ""
-    ["ios build", "android build"].each do |lane|
-      assert_raise_message("Missing: VERSION") { run_lane(lane) }
+    ["Native", "React Native"].each do |kind|
+      make_app(kind)
+      ["ios build", "android build"].each do |lane|
+        assert_raise_message("Missing: VERSION") { run_lane(lane) }
+      end
     end
     assert_empty $calls
+  end
+
+  def test_gradle_runs_where_its_wrapper_is
+    { "Native" => "", "React Native" => "/android" }.each do |kind, folder|
+      make_app(kind)
+      gradle_ran_in = nil
+      $sh_output = lambda do |command|
+        gradle_ran_in = Dir.pwd if command.first == "./gradlew"
+        certificate("upload key")
+      end
+      run_lane("android build")
+      assert_equal "#{File.realpath($app)}#{folder}", gradle_ran_in, kind
+    end
+  end
+
+  # A native app can have a package.json for its tools, like a commit hook.
+  def test_a_package_json_alone_does_not_make_it_react_native
+    make_app("Native")
+    File.write("#{$app}/package.json", '{ "devDependencies": { "husky": "9.0.0" } }')
+    run_lane("ios build")
+    assert_equal "App.xcodeproj", $calls.last.last[:project]
+    assert_not_include actions, :sh
   end
 
   def test_a_native_app_with_cocoapods_builds_its_workspace
@@ -139,7 +167,10 @@ class FastfileTest < Test::Unit::TestCase
   def test_two_xcode_projects_stop_the_build
     make_app("Native")
     FileUtils.touch("#{$app}/Other.xcodeproj")
-    assert_raise_message(/Expected one .xcodeproj/) { run_lane("ios test") }
+    assert_raise_message(/Expected one .xcodeproj next to fastlane/) { run_lane("ios test") }
+    make_app("React Native")
+    FileUtils.touch("#{$app}/ios/Other.xcodeproj")
+    assert_raise_message(%r{Expected one .xcodeproj in ios/}) { run_lane("ios build") }
   end
 
   def test_a_laptop_build_finds_its_own_commit
@@ -191,7 +222,7 @@ class FastfileTest < Test::Unit::TestCase
     $app = Dir.mktmpdir
     ["fastlane", *APPS.fetch(kind)].each do |path|
       Dir.mkdir(File.dirname("#{$app}/#{path}")) unless File.exist?(File.dirname("#{$app}/#{path}"))
-      path.end_with?("yaml") ? FileUtils.touch("#{$app}/#{path}") : Dir.mkdir("#{$app}/#{path}")
+      path.end_with?("yaml", "json") ? File.write("#{$app}/#{path}", FILES[path]) : Dir.mkdir("#{$app}/#{path}")
     end
     FileUtils.copy_file(File.join(__dir__, "Appfile"), "#{$app}/fastlane/Appfile")
   end
