@@ -3,12 +3,13 @@
 #
 #   mise run test
 #   UPDATE_SNAPSHOT=1 mise run test   after changing a lane on purpose
+require_relative "check_coverage" # has to come before test/unit
 require "test/unit"
 require "fastlane"
 require "tmpdir"
 require_relative "stubbed_fastlane_api"
 
-load File.expand_path("../Fastfile", __dir__)
+load FASTFILE
 
 class FastfileTest < Test::Unit::TestCase
   SNAPSHOT = File.join(__dir__, "snapshots", "Fastfile.txt")
