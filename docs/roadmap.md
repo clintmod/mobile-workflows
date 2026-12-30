@@ -86,6 +86,6 @@ After it signs, it checks the app ID, the certificate and that debugging is off.
 - **Pipeline metrics:** build time, failure rate, flaky tests, and time spent waiting for a Mac. They show what to fix next.
 - **Rollouts that stop themselves.** Watch the crash rate during a rollout, and halt it if the rate climbs.
 - **A launch test on a simulator and an emulator.** It catches a build that compiles but crashes on start. It's slow, so it would run before a release, not on every pull request.
-- **Security rules for Dart.** mobsfscan has none, and `flutter analyze` looks for bugs, not security holes. SonarQube and Snyk Code both have Dart rules, so I'd use whichever the company already pays for. Without either, I'd write a few Semgrep rules: certificate checks turned off, plain `http://` URLs, secrets passed in with `--dart-define`, tokens in `SharedPreferences`, and WebViews that run any JavaScript.
+- **Security rules for Dart and JavaScript.** mobsfscan has none for either. `flutter analyze` and ESLint look for bugs, not security holes. SonarQube and Snyk Code cover both languages, so I'd use whichever the company already pays for. Without either, Semgrep has free JavaScript rules, and I'd write a few for Dart: certificate checks turned off, plain `http://` URLs, secrets passed in with `--dart-define`, tokens in `SharedPreferences`, and WebViews that run any JavaScript.
 - **A security scan of the workflows,** with zizmor: script injection, loose permissions, unpinned actions.
 - **An SBOM for each release,** signed the same way as the builds.

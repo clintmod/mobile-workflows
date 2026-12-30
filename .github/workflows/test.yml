@@ -48,11 +48,15 @@ jobs:
     with:
       repository: clintmod/mobile-demo-flutter
       test-shards: "[1, 2]"
+  react-native:
+    uses: ./.github/workflows/react-native-check.yml
+    with:
+      repository: clintmod/mobile-demo-react-native
 
   # The one check that a merge and a release both need.
   passed:
     if: always()
-    needs: [lint, ios, android, flutter]
+    needs: [lint, ios, android, flutter, react-native]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

@@ -63,7 +63,7 @@ jobs:
           persist-credentials: false
       - uses: $/actions/setup-mobile
         with:
-          flutter: "false"
+          framework: "false"
       - run: bundle exec fastlane ios promote
         env:
           VERSION: ${{ needs.find-build.outputs.version }}
@@ -84,7 +84,7 @@ jobs:
           persist-credentials: false
       - uses: $/actions/setup-mobile
         with:
-          flutter: "false"
+          framework: "false"
       - run: bundle exec fastlane android promote
         env:
           VERSION: ${{ needs.find-build.outputs.version }}

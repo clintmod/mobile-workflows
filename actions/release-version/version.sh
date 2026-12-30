@@ -17,7 +17,7 @@ if [ -f pubspec.yaml ]; then
   pubspec=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml)
   [ "${version:=$pubspec}" = "$pubspec" ] || fail "The tag is $GITHUB_REF_NAME, but pubspec.yaml says $pubspec."
 fi
-[ -n "${version:-}" ] || fail "Run this on a version tag. A native app gets its version from it."
+[ -n "${version:-}" ] || fail "Run this on a version tag. Only a Flutter app has its version in a file."
 
 # Seconds since 1970: always goes up, and fits both stores.
 number=${BUILD_NUMBER:-$(date -u +%s)}
