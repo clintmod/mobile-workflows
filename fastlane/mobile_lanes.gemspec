@@ -1,7 +1,7 @@
-# Apps install this from git, at a version tag of this repo. It isn't on rubygems.org.
+# CI uses it from the commit it's running. A laptop gets it from git. It isn't on rubygems.org.
 Gem::Specification.new do |spec|
   spec.name = "mobile_lanes"
-  spec.version = "1.0.0" # not used: the git tag is the version
+  spec.version = "1.0.0" # not used: apps follow main
   spec.summary = "The Fastlane lanes every app shares"
   spec.authors = ["clintmod"]
   spec.license = "MIT"

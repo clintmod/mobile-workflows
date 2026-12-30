@@ -1,4 +1,4 @@
-# For testing the lanes in this repo. Apps list mobile_lanes in their own Gemfile.
+# What CI installs, for every app and for the tests here.
 source "https://rubygems.org"
 
 gemspec

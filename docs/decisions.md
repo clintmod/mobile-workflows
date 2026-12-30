@@ -6,8 +6,8 @@
 |---|---|---|
 | iOS and Android are separate pipelines, with a thin one on top for Flutter, React Native and Kotlin Multiplatform | A problem on one platform doesn't hold up the other, and a native app only sees its own steps | The two files are alike, so a change to one often belongs in the other |
 | Build steps are Fastlane lanes, not YAML | They run the same on a laptop, and another CI could run them as they are | One more tool to know. Only the lanes would move: approvals, environments and proof of origin are GitHub's, and would have to be rebuilt |
-| Apps get the lanes as a gem | `Gemfile.lock` pins the exact version, and Dependabot can update it. Fastlane's own `import_from_git` can only pin a tag or a branch | Each app has two versions to keep in step, this gem and the pipelines. Both use the same tag |
-| Apps pin the workflows to a commit, with the version in a comment | What ran yesterday runs today, and every update is a pull request that gets tested first | A fix waits until each app merges its Dependabot pull request. `@v3`, a tag that moves, is there for apps that want fixes right away |
+| The lanes and Fastlane come from the same commit as the workflow | They always match, and a Fastlane update is one tested pull request here | CI ignores the app's `Gemfile`, so a Fastlane plugin has to be added here. On a laptop the lanes are a gem, and they can be a week behind |
+| Apps run the pipelines on `main` | [One fix reaches every app](#why-the-apps-follow-main) | So does one mistake, and building an old commit again uses today's pipeline |
 | Third-party actions are pinned to a commit | A hijacked tag can't change what runs here | Updates come as pull requests from Dependabot. It doesn't cover Ruby, Java, Node, Flutter, Xcode or the scanners, so someone updates those by hand |
 | Apps require one check, `flutter / passed` (`flutter` is the job name in `check.yml`) | Jobs can be added or renamed without touching each app's branch protection | You open the run to see which job failed |
 | A known vulnerability fails the check | It gets fixed or ruled out before merge | A new report can block a pull request that didn't cause it |
@@ -17,19 +17,41 @@
 | Kotlin Multiplatform's shared tests run twice, on Java and on an iOS simulator | iOS gets its own compiler, so code that passes on Android can still fail there | More time on a Mac |
 | Debug builds on every pull request | Compile errors show up before merge | Two more jobs, one of them on a Mac |
 
+## Why the apps follow `main`
+
+I used to pin each app to a commit of this repo. For a few apps that works. With ten, every fix needs a pull request in each one, and the app that skips a few is debugging a pipeline from three months ago.
+
+Mobile only fixes forward anyway. Nobody can put an old version back on someone's phone, so every fix is a new build, and it should use the latest pipeline.
+
+| | Pinned | On `main` |
+|---|---|---|
+| **A fix reaches an app** | When its update pull request merges | On its next run |
+| **A bad change** | Hits the apps that merged it. Each one goes back by itself | Can hit every app. One revert fixes them all |
+| **Building an old commit again** | Same pipeline as last time | Today's pipeline |
+
+What makes it safer:
+
+- **Every change is tested on real apps before it merges,** one of each kind.
+- **A pull request has to include the latest `main`,** so what was tested is what merges.
+- **A release is built once,** and that file is what ships. GitHub records which commit of the pipelines each run used, so a build can still be traced.
+- **A merge here can reach every app's signing keys.** For one person, that's a pull request and green checks. A company should also require an approval from the platform team.
+
+I'd still pin an app that has to freeze its pipeline, or when a security policy asks for it.
+
 ## What's pinned, and what isn't
 
-At Levi's, a hosted runner image changed underneath us and broke builds nobody had touched. So the aim here is a hermetic build: only declared inputs, and nothing changes unless someone changes it. Hosted runners can't get all the way there, so this pins what it can.
+At Levi's, a hosted runner image changed underneath us and broke builds nobody had touched. So everything that other people control is pinned. Our own pipelines aren't, and [that's on purpose](#why-the-apps-follow-main).
 
 | Input | How |
 |---|---|
-| Actions, these templates, scanner images | Commit or digest |
+| Other people's actions, scanner images | Commit or digest |
+| These pipelines | **Not pinned.** Apps run `main` |
 | Ruby, Node, Flutter, Xcode, Gradle | Exact version, kept in the app: `mise.toml` or `.ruby-version`, `pubspec.yaml`, `.xcode-version`, and the Gradle wrapper, which also has a checksum |
 | Java | Exact version, kept here. An app's `mise.toml` has to match it by hand |
 | Dart and npm packages, gems, Android libraries | Exact version and checksum, kept in the app |
 | Kotlin's compiler for iOS | Exact version and checksum, kept in the app. The LLVM tools it downloads come with an exact version, but no checksum |
 | React Native's own iOS frameworks | Exact version, the same as the npm package. No checksum |
-| The shared lanes, and Fastlane itself | Exact version, in the app's `Gemfile.lock` |
+| Fastlane and its gems | Exact version and checksum, kept here in `fastlane/Gemfile.lock` |
 | Runner | OS version only. GitHub still updates what's inside it |
 | Network | **Open.** A build can still download something nobody declared |
 
