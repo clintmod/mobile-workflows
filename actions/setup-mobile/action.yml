@@ -3,7 +3,7 @@ description: Installs only what the job needs, with caching
 
 inputs:
   framework:
-    description: Install Flutter, or Node and the JavaScript packages for React Native, at the app's exact versions. Does nothing for a native app
+    description: Install Flutter, or Node and the JavaScript packages for React Native, at the app's exact versions. On a Mac, also Java for Kotlin Multiplatform. Does nothing for a native app
     default: "true"
   gems:
     description: Install Ruby at the app's version, and Fastlane and the lanes from this repo
@@ -43,13 +43,26 @@ runs:
       with:
         bundler-cache: true
 
-    - if: inputs.java == 'true'
+    # The same test as kotlin_multiplatform? in fastlane/Fastfile. In these apps, Xcode runs Gradle to
+    # build the shared code, so the Mac needs Java too.
+    - if: inputs.framework == 'true' && runner.os == 'macOS'
+      id: kotlin-multiplatform
+      shell: bash
+      run: |
+        if [ -e iosApp ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+    - if: inputs.java == 'true' || steps.kotlin-multiplatform.outputs.found == 'true'
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: temurin
         java-version: "17.0.21+9"
-    - if: inputs.java == 'true'
+    - if: inputs.java == 'true' || steps.kotlin-multiplatform.outputs.found == 'true'
       uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+    # Kotlin's compiler for iOS, over 1.5 GB. It isn't in the folder that setup-gradle caches.
+    - if: steps.kotlin-multiplatform.outputs.found == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.konan
+        key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
     # The same test as react_native? in fastlane/Fastfile.
     - if: inputs.framework == 'true'

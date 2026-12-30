@@ -1,0 +1,80 @@
+# Every pull request to a Kotlin Multiplatform app. Needs no secrets, so it's safe for forks.
+name: Kotlin Multiplatform check
+
+on:
+  workflow_call:
+    inputs:
+      ios:
+        type: boolean
+        default: true
+      android:
+        type: boolean
+        default: true
+      xcode:
+        description: Leave empty to use the version in the app's .xcode-version file
+        type: string
+        default: ""
+      repository:
+        description: The app to check. Only for testing this repo. Leave empty for the app that calls this
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    uses: $/.github/workflows/scan-source.yml # $/ = the repo this file is in, at the same version
+    with:
+      repository: ${{ inputs.repository }}
+
+  # The shared code's tests, lint, the Android app's own tests, and a debug build.
+  test-android:
+    if: inputs.android
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+          persist-credentials: false
+      - uses: $/actions/setup-mobile
+        with:
+          java: "true"
+      - run: bundle exec fastlane android test
+
+  test-ios:
+    if: inputs.ios
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+          persist-credentials: false
+      - uses: $/actions/setup-mobile # sees that it's Kotlin Multiplatform, so it installs Java here too
+        with:
+          xcode: ${{ inputs.xcode }}
+      - run: git ls-files -z '*.swift' | xargs -0 xcrun swift-format lint --strict
+      # The same shared tests again. On iOS that code is compiled by another compiler.
+      - run: ./gradlew iosSimulatorArm64Test
+      - run: bundle exec fastlane ios test
+
+  # The one check to require in branch protection. Jobs above can be added or renamed
+  # without touching the settings of every app.
+  passed:
+    if: always()
+    needs: [source, test-android, test-ios]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      # A skipped job is a failure, unless the app turned that platform off.
+      - run: |
+          jq --exit-status --argjson ios "$IOS" --argjson android "$ANDROID" 'to_entries | all(
+            .value.result == "success"
+            or (.value.result == "skipped" and ((.key == "test-ios" and ($ios | not)) or (.key == "test-android" and ($android | not))))
+          )' <<<"$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          IOS: ${{ inputs.ios }}
+          ANDROID: ${{ inputs.android }}

@@ -32,7 +32,8 @@ class FastfileTest < Test::Unit::TestCase
   APPS = {
     "Flutter" => %w[pubspec.yaml ios/Runner.xcodeproj ios/Runner.xcworkspace],
     "React Native" => %w[package.json ios/App.xcodeproj android/app],
-    "Native" => %w[App.xcodeproj]
+    "Native" => %w[App.xcodeproj],
+    "Kotlin Multiplatform" => %w[iosApp/iosApp.xcodeproj androidApp]
   }.freeze
 
   # Only package.json gets read. The others just have to be there.
@@ -126,7 +127,7 @@ class FastfileTest < Test::Unit::TestCase
 
   def test_an_app_without_a_pubspec_needs_a_version
     ENV["VERSION"] = ""
-    ["Native", "React Native"].each do |kind|
+    ["Native", "React Native", "Kotlin Multiplatform"].each do |kind|
       make_app(kind)
       ["ios build", "android build"].each do |lane|
         assert_raise_message("Missing: VERSION") { run_lane(lane) }
@@ -136,7 +137,7 @@ class FastfileTest < Test::Unit::TestCase
   end
 
   def test_gradle_runs_where_its_wrapper_is
-    { "Native" => "", "React Native" => "/android" }.each do |kind, folder|
+    { "Native" => "", "React Native" => "/android", "Kotlin Multiplatform" => "" }.each do |kind, folder|
       make_app(kind)
       gradle_ran_in = nil
       $sh_output = lambda do |command|
@@ -171,6 +172,9 @@ class FastfileTest < Test::Unit::TestCase
     make_app("React Native")
     FileUtils.touch("#{$app}/ios/Other.xcodeproj")
     assert_raise_message(%r{Expected one .xcodeproj in ios/}) { run_lane("ios build") }
+    make_app("Kotlin Multiplatform")
+    FileUtils.touch("#{$app}/iosApp/Other.xcodeproj")
+    assert_raise_message(%r{Expected one .xcodeproj in iosApp/}) { run_lane("ios test") }
   end
 
   def test_a_laptop_build_finds_its_own_commit
@@ -227,7 +231,8 @@ class FastfileTest < Test::Unit::TestCase
     FileUtils.copy_file(File.join(__dir__, "Appfile"), "#{$app}/fastlane/Appfile")
   end
 
-  def lanes_for(kind) = kind == "Native" ? $lanes.keys : $lanes.keys.grep_v(/ test$/)
+  # Flutter and React Native have their own test commands.
+  def lanes_for(kind) = ["Flutter", "React Native"].include?(kind) ? $lanes.keys.grep_v(/ test$/) : $lanes.keys
 
   def certificate(text) = "Owner: x\n-----BEGIN CERTIFICATE-----\n#{text}\n-----END CERTIFICATE-----\n"
 

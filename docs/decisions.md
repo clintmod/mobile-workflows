@@ -4,7 +4,7 @@
 
 | Choice | Why | The cost |
 |---|---|---|
-| iOS and Android are separate pipelines, with a thin one on top for Flutter and React Native | A problem on one platform doesn't hold up the other, and a native app only sees its own steps | The two files are alike, so a change to one often belongs in the other |
+| iOS and Android are separate pipelines, with a thin one on top for Flutter, React Native and Kotlin Multiplatform | A problem on one platform doesn't hold up the other, and a native app only sees its own steps | The two files are alike, so a change to one often belongs in the other |
 | Build steps are Fastlane lanes, not YAML | They run the same on a laptop, and another CI could run them as they are | One more tool to know. Only the lanes would move: approvals, environments and proof of origin are GitHub's, and would have to be rebuilt |
 | The lanes and Fastlane come from the same commit as the workflow | They always match, and a Fastlane update is one tested pull request here | CI ignores the app's `Gemfile`, so a Fastlane plugin has to be added here. On a laptop the lanes are a gem, and they can be a week behind |
 | Apps run the pipelines on `main` | [One fix reaches every app](#why-the-apps-follow-main) | So does one mistake, and building an old commit again uses today's pipeline |
@@ -14,6 +14,7 @@
 | An upload doesn't wait for Apple to process the build | Processing can take a while, and a Mac costs money the whole time | If Apple rejects the build afterwards, the release still says it shipped. The fix needs a new version |
 | A pull request here runs the checks on the demo apps | The shared repo checks out each app and runs the new version on it, so nobody has to open a test branch in every app | A Mac and about 6 minutes each time. If a demo app breaks by itself, changes here wait for the fix |
 | React Native uses Swift Package Manager, not CocoaPods | It's the default since 0.89, and CocoaPods no longer takes new versions of libraries | An app that's still on CocoaPods has to move first |
+| Kotlin Multiplatform's shared tests run twice, on Java and on an iOS simulator | iOS gets its own compiler, so code that passes on Android can still fail there | More time on a Mac |
 | Debug builds on every pull request | Compile errors show up before merge | Two more jobs, one of them on a Mac |
 
 ## Why the apps follow `main`
@@ -48,6 +49,7 @@ At Levi's, a hosted runner image changed underneath us and broke builds nobody h
 | Ruby, Node, Flutter, Xcode, Gradle | Exact version, kept in the app: `mise.toml` or `.ruby-version`, `pubspec.yaml`, `.xcode-version`, and the Gradle wrapper, which also has a checksum |
 | Java | Exact version, kept here. An app's `mise.toml` has to match it by hand |
 | Dart and npm packages, gems, Android libraries | Exact version and checksum, kept in the app |
+| Kotlin's compiler for iOS | Exact version and checksum, kept in the app. The LLVM tools it downloads come with an exact version, but no checksum |
 | React Native's own iOS frameworks | Exact version, the same as the npm package. No checksum |
 | Fastlane and its gems | Exact version and checksum, kept here in `fastlane/Gemfile.lock` |
 | Runner | OS version only. GitHub still updates what's inside it |

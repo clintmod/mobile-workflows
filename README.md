@@ -1,10 +1,10 @@
 # mobile-workflows
 
-Reusable GitHub Actions pipelines for Flutter, React Native, native iOS and native Android apps. The platform team maintains one copy here, and every app runs what's on `main`.
+Reusable GitHub Actions pipelines for Flutter, React Native, Kotlin Multiplatform, native iOS and native Android apps. The platform team maintains one copy here, and every app runs what's on `main`.
 
 I've built mobile pipelines at Levi Strauss, Ally Bank and Flowcast, and this is how I'd set one up from scratch today. At Levi's, building 10 versions of the app one after another took about 8 hours. I got them running in parallel, and a cached build down to about 5 minutes.
 
-Four small example apps use them: [Flutter](https://github.com/clintmod/mobile-demo-flutter), [React Native](https://github.com/clintmod/mobile-demo-react-native), [iOS](https://github.com/clintmod/mobile-demo-ios) and [Android](https://github.com/clintmod/mobile-demo-android). To see how an app connects, look at these files in the Flutter one:
+Five small example apps use them: [Flutter](https://github.com/clintmod/mobile-demo-flutter), [React Native](https://github.com/clintmod/mobile-demo-react-native), [Kotlin Multiplatform](https://github.com/clintmod/mobile-demo-kotlin-multiplatform), [iOS](https://github.com/clintmod/mobile-demo-ios) and [Android](https://github.com/clintmod/mobile-demo-android). To see how an app connects, look at these files in the Flutter one:
 
 | Look at | What it shows |
 |---|---|
@@ -32,7 +32,7 @@ flowchart TD
 - **No release job can both sign and ship.** Build jobs get the signing keys, upload jobs get the store login, and scan jobs get neither.
 - **Verified before upload.** The upload job checks that the file was built by this template, from this commit.
 - **The finished app gets scanned,** not only the source. A high finding stops the release.
-- **One pipeline per platform.** A Flutter or React Native app runs both side by side, with one build number.
+- **One pipeline per platform.** A Flutter, React Native or Kotlin Multiplatform app runs both side by side, with one build number.
 
 [More about each of these](docs/releasing.md#what-a-release-guarantees)
 
@@ -47,7 +47,7 @@ on:
 permissions:
   contents: read
 jobs:
-  flutter: # or react-native, ios or android, each with its own check, like ios-check.yml
+  flutter: # or react-native, kotlin-multiplatform, ios or android, each with its own check, like ios-check.yml
     uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@main
 ```
 

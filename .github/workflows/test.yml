@@ -54,11 +54,15 @@ jobs:
     uses: ./.github/workflows/react-native-check.yml
     with:
       repository: clintmod/mobile-demo-react-native
+  kotlin-multiplatform:
+    uses: ./.github/workflows/kotlin-multiplatform-check.yml
+    with:
+      repository: clintmod/mobile-demo-kotlin-multiplatform
 
   # The one check that a merge and a release both need.
   passed:
     if: always()
-    needs: [lint, ios, android, flutter, react-native]
+    needs: [lint, ios, android, flutter, react-native, kotlin-multiplatform]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
