@@ -20,7 +20,7 @@ permissions:
   contents: read
 jobs:
   flutter: # or react-native, ios or android, each with its own check, like ios-check.yml
-    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v3.1.1
+    uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@main
 ```
 
 The app needs these first:
@@ -46,7 +46,7 @@ permissions:
   contents: read
 jobs:
   flutter: # or react-native, with this same release.yml. A native app uses ios-release.yml or android-release.yml
-    uses: clintmod/mobile-workflows/.github/workflows/release.yml@<commit> # v3.1.1
+    uses: clintmod/mobile-workflows/.github/workflows/release.yml@main
     permissions:
       contents: write # writes down which build shipped, in a GitHub Release
       id-token: write # signs the proof of origin
@@ -75,18 +75,22 @@ The Flutter app has a [full example](https://github.com/clintmod/mobile-demo-flu
 
 ## Sharing the lanes
 
-The lanes are a small gem in this repo. It brings Fastlane with it, so every app also gets the same Fastlane version.
+In CI, the lanes and Fastlane come from the same commit of this repo as the workflow that runs them. An app can't end up with a new workflow and old lanes, and Fastlane gets updated once, [here](../fastlane/mobile_lanes.gemspec).
+
+The app's own `Gemfile` is for laptops. The lanes are a small gem, and it brings Fastlane with it:
 
 ```ruby
 # Gemfile
-gem "mobile_lanes", git: "https://github.com/clintmod/mobile-workflows", tag: "v3.1.1"
+gem "mobile_lanes", git: "https://github.com/clintmod/mobile-workflows", branch: "main"
 
 # fastlane/Fastfile
 require "mobile_lanes"
 import MobileLanes::FASTFILE
 ```
 
-An app keeps only what's its own: its ID in `Appfile`, and where its certificates live in `Matchfile`. That also says `readonly true`, because `match` makes new certificates by default. Only the `certificates` lane may. If one app needs something different, it replaces that lane with `override_lane` and still shares the rest.
+An app keeps only what's its own: its ID in `Appfile`, and where its certificates live in `Matchfile`. That also says `readonly true`, because `match` makes new certificates by default. Only the `certificates` lane may. If one app needs something different, it replaces that lane with `override_lane` and still shares the rest. If it needs a Fastlane plugin, add that to [fastlane/Gemfile](../fastlane/Gemfile) here, because CI doesn't read the app's.
+
+A laptop uses the commit in the app's `Gemfile.lock`. Dependabot moves it every week, or run `bundle update mobile_lanes`.
 
 Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, because a mistake would reach every app. CI fails if a line or branch of the Fastfile has no test. Each pull request here also runs the new workflows and lanes on the four demo apps, since a stub can't tell whether an app really builds. I started testing Fastfiles at Flowcast, then took it to Ally and Levi's.
 

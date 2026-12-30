@@ -74,7 +74,6 @@ jobs:
       - uses: $/actions/setup-mobile
         with:
           framework: "false"
-          lanes-from-here: ${{ inputs.repository != '' }}
       - run: bundle exec fastlane lanes # loads the shared lanes with this app's settings, but runs none
       - if: hashFiles('fastlane/Fastfile_test.rb') != ''
         run: bundle exec ruby fastlane/Fastfile_test.rb

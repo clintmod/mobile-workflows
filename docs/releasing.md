@@ -3,7 +3,7 @@
 - [What a release guarantees](#what-a-release-guarantees)
 - [Promoting to production](#promoting-to-production)
 - [If something fails](#if-something-fails)
-- [Publishing a new version of the pipelines](#publishing-a-new-version-of-the-pipelines)
+- [Changing the pipelines](#changing-the-pipelines)
 
 To set up an app's `release.yml`, see [using it](using-it.md#releasing).
 
@@ -31,7 +31,7 @@ permissions:
   contents: read
 jobs:
   flutter:
-    uses: clintmod/mobile-workflows/.github/workflows/promote.yml@<commit> # v3.1.1
+    uses: clintmod/mobile-workflows/.github/workflows/promote.yml@main
     permissions:
       contents: write # marks the GitHub Release as the latest
     with:
@@ -68,7 +68,17 @@ Neither store can put an old version back on someone's phone. A feature flag can
 - **Testers found a bug.** Don't promote it. Fix it on `main` and release the next version.
 - **It's already in production.** Pause or halt it in the store, as in the table above. Then turn the feature off or ship a new version.
 
-## Publishing a new version of the pipelines
+## Changing the pipelines
+
+Every app runs `main`, so a merge here reaches it on its next run. A pull request can't merge until the checks pass on every demo app, with the latest `main` in it.
+
+- **If a change breaks the apps, revert it.** One revert fixes all of them.
+- **A change can't ask apps to edit their files first.** Add the new way next to the old one, move the apps over, then remove the old one.
+- **A new check that can fail an app starts as an input that's off.** One app turns it on, then the rest. Then it becomes the default, and the input goes away.
+
+### Publishing a version
+
+The demo apps don't need this. It's for an app that has to freeze its pipeline, for a big launch or an audit: it points its workflows at a version instead of `main`.
 
 ```sh
 mise run release v1.2.3 notes.md
@@ -76,4 +86,4 @@ mise run release v1.2.3 notes.md
 
 It tags the tip of `main`, never a branch, and only if the checks passed there. It also publishes the notes and moves the major tag, like `v3`. Only admins can create a version or move that tag, and nobody can move or delete an exact version. `mise run github` sets those rules.
 
-A change that makes apps edit their files or settings is a new major version. `v3` was one: it renamed the release and promote workflows, so native apps can use them too. A new check that can fail an app is one too. v1.3.0 and v1.4.0 added checks in a minor version, and I wouldn't do that again.
+For an app on a version, a change that makes it edit its files or settings is a new major version. `v3` was one: it renamed the release and promote workflows, so native apps can use them too. A new check that can fail an app is one too. v1.3.0 and v1.4.0 added checks in a minor version, and I wouldn't do that again.
