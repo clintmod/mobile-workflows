@@ -37,7 +37,11 @@ runs:
     # this whole repo to run this action, so they're already on the runner.
     - if: inputs.gems == 'true'
       shell: bash
-      run: echo "BUNDLE_GEMFILE=$(cd "$GITHUB_ACTION_PATH/../../fastlane" && pwd)/Gemfile" >> "$GITHUB_ENV"
+      run: |
+        # The path it's downloaded to has the commit in it. That would end up in the name of the gem
+        # cache, and every app would install its gems again after every change here.
+        cp -R "$GITHUB_ACTION_PATH/../../fastlane" "$RUNNER_TEMP/lanes"
+        echo "BUNDLE_GEMFILE=$RUNNER_TEMP/lanes/Gemfile" >> "$GITHUB_ENV"
     - if: inputs.gems == 'true'
       uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
       with:
