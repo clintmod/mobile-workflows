@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Protects this repo, because every app runs what's in it. Safe to run again.
-#   main:    changes need a pull request and a green check. Nobody can force-push or delete it
+#   main:    changes need a pull request that includes the latest main, and a green check. Nobody can
+#            force-push or delete it
 #   v* tags: only an admin can create or move one, because apps run whatever it points at
 #   v1.2.3:  once published, nobody can move or delete it. Only a major tag, like v1, moves
 set -euo pipefail
@@ -32,7 +33,7 @@ rule "Protect main" '{
       "require_code_owner_review": false, "require_last_push_approval": false,
       "required_review_thread_resolution": true, "allowed_merge_methods": ["squash"]}},
     {"type": "required_status_checks", "parameters": {
-      "strict_required_status_checks_policy": false,
+      "strict_required_status_checks_policy": true,
       "required_status_checks": [{"context": "passed", "integration_id": 15368}]}}
   ]
 }'
