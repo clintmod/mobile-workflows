@@ -11,7 +11,7 @@ To set up an app's `release.yml`, see [using it](using-it.md#releasing).
 
 ## What a release guarantees
 
-- **One pipeline per platform.** iOS and Android each have their own, with the same steps. A native app uses one. A Flutter or React Native app runs both side by side, with one version and one build number, so a problem on one side doesn't hold up the other.
+- **One pipeline per platform.** iOS and Android each have their own, with the same steps. A native app uses one. A Flutter, React Native or Kotlin Multiplatform app runs both side by side, with one version and one build number, so a problem on one side doesn't hold up the other.
 - **Only from `main`.** The first job stops if the tagged commit was never merged. The tag is the version, and a Flutter app's `pubspec.yaml` has to match it.
 - **Built once.** The file that was signed is the file that ships. Nothing is rebuilt after approval. I worked this way at Flowcast too: merging to `main` sent the App Store the same build QA had tested.
 - **Verified before upload.** The upload job checks that the file was built by this template, from this commit. A changed file stops the release.

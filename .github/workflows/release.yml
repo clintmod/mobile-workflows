@@ -1,6 +1,6 @@
-# Releases a Flutter or React Native app: one version and one build number, for both stores. Each
-# platform has its own workflow, and this runs the two side by side. A native app calls ios-release.yml
-# or android-release.yml itself.
+# Releases a Flutter, React Native or Kotlin Multiplatform app: one version and one build number, for
+# both stores. Each platform has its own workflow, and this runs the two side by side. A native app
+# calls ios-release.yml or android-release.yml itself.
 name: Release
 
 on:

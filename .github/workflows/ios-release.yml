@@ -1,5 +1,5 @@
-# Builds, signs, scans and ships an iOS app. A native app calls this. A Flutter or React Native app
-# calls release.yml, which runs this and android-release.yml.
+# Builds, signs, scans and ships an iOS app. A native app calls this. A Flutter, React Native or
+# Kotlin Multiplatform app calls release.yml, which runs this and android-release.yml.
 #
 #   build    has the signing key, but no store login
 #   scan     has neither

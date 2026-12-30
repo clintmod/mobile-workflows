@@ -8,7 +8,7 @@
 #   pipeline-test: only main can use it, and nobody approves. For testing the pipelines on this app
 #   releases: once published, nobody can change its files, which say what build a version is
 #
-#   setup-app.sh OWNER/APP JOB    JOB is the job name in the app's check.yml, like flutter or react-native
+#   setup-app.sh OWNER/APP JOB    JOB is the job name in the app's check.yml, like flutter or kotlin-multiplatform
 set -euo pipefail
 
 [ $# -eq 2 ] || { echo "Usage: $0 OWNER/APP JOB" >&2; exit 1; }
