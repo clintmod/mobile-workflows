@@ -19,7 +19,7 @@ on:
 permissions:
   contents: read
 jobs:
-  flutter: # or react-native, ios or android, each with its own check, like ios-check.yml
+  flutter: # or react-native, kotlin-multiplatform, ios or android, each with its own check, like ios-check.yml
     uses: clintmod/mobile-workflows/.github/workflows/flutter-check.yml@<commit> # v3.1.1
 ```
 
@@ -28,6 +28,7 @@ The app needs these first:
 - **Any app:** a Ruby version, in `mise.toml` or `.ruby-version`. `Gemfile` and `Gemfile.lock`. `fastlane/Fastfile` and `Appfile`, and for iOS a `Matchfile`, like [these](https://github.com/clintmod/mobile-demo-flutter/tree/main/fastlane)
 - **Flutter:** an exact Flutter version in `pubspec.yaml`, under `environment: flutter:`, and a committed `pubspec.lock`. For Android, a Gradle file that [signs with the key the pipeline passes in](https://github.com/clintmod/mobile-demo-flutter/blob/main/android/app/build.gradle.kts). Flutter's own template signs with a debug key
 - **React Native:** version 0.87 or later, on Swift Package Manager. An exact Node version in `mise.toml`, a committed `package-lock.json`, and `lint`, `typecheck` and `test` scripts in `package.json`. One Xcode project in `ios/`, with a shared scheme and a target that have the project's name. A Gradle file that [reads the version and the signing key](https://github.com/clintmod/mobile-demo-react-native/blob/main/android/app/build.gradle), because React Native's template signs with a debug key
+- **Kotlin Multiplatform:** the folders that [Kotlin's project wizard](https://kmp.jetbrains.com) makes: the Android app in a module named `androidApp`, and one Xcode project in `iosApp/`, with a shared scheme and a target that have the project's name. Shared code in its own modules, with `withHostTest {}` so its tests run without a phone. `gradlew` next to `fastlane/`. The versions and the signing key work the same way as in the native apps below
 - **Native iOS:** one Xcode project next to `fastlane/`, with a shared scheme and a target that have the project's name. Its version has to come from the `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` build settings, which is how Xcode sets up a new project. The pipeline passes those in, and numbers typed into `Info.plist` would ignore them
 - **Native Android:** a module named `app`, with a Gradle file that [reads the version and the signing key](https://github.com/clintmod/mobile-demo-android/blob/main/app/build.gradle.kts)
 
@@ -45,7 +46,7 @@ on:
 permissions:
   contents: read
 jobs:
-  flutter: # or react-native, with this same release.yml. A native app uses ios-release.yml or android-release.yml
+  flutter: # or react-native or kotlin-multiplatform, with this same release.yml. A native app uses ios-release.yml or android-release.yml
     uses: clintmod/mobile-workflows/.github/workflows/release.yml@<commit> # v3.1.1
     permissions:
       contents: write # writes down which build shipped, in a GitHub Release
@@ -88,7 +89,7 @@ import MobileLanes::FASTFILE
 
 An app keeps only what's its own: its ID in `Appfile`, and where its certificates live in `Matchfile`. That also says `readonly true`, because `match` makes new certificates by default. Only the `certificates` lane may. If one app needs something different, it replaces that lane with `override_lane` and still shares the rest.
 
-Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, because a mistake would reach every app. CI fails if a line or branch of the Fastfile has no test. Each pull request here also runs the new workflows and lanes on the four demo apps, since a stub can't tell whether an app really builds. I started testing Fastfiles at Flowcast, then took it to Ally and Levi's.
+Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, because a mistake would reach every app. CI fails if a line or branch of the Fastfile has no test. Each pull request here also runs the new workflows and lanes on the five demo apps, since a stub can't tell whether an app really builds. I started testing Fastfiles at Flowcast, then took it to Ally and Levi's.
 
 ## What each file does
 
@@ -96,12 +97,13 @@ Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, be
 |---|---|
 | [flutter-check.yml](../.github/workflows/flutter-check.yml) | Format, analysis, sharded tests and a debug build of each platform |
 | [react-native-check.yml](../.github/workflows/react-native-check.yml) | The app's own lint, type check and Jest tests, and a debug build of each platform |
+| [kotlin-multiplatform-check.yml](../.github/workflows/kotlin-multiplatform-check.yml) | The shared tests on Java and on a simulator, Swift format, Android lint, each app's own tests, and a debug build of each |
 | [ios-check.yml](../.github/workflows/ios-check.yml) | Format, and the tests on a simulator |
 | [android-check.yml](../.github/workflows/android-check.yml) | Android lint, unit tests and a debug build |
 | [scan-source.yml](../.github/workflows/scan-source.yml) | Part of every check: secret, SAST and dependency scans, workflow linting, and a test that the app's Fastlane setup loads, plus its own `fastlane/Fastfile_test.rb` if it has one. The checks need no secrets, so they're safe on pull requests from forks |
 | [ios-release.yml](../.github/workflows/ios-release.yml) | A signed build, proof of origin, a MobSF scan of the finished app, approval, then TestFlight. Writes down the build number it shipped |
 | [android-release.yml](../.github/workflows/android-release.yml) | The same steps, ending in Play internal testing |
-| [release.yml](../.github/workflows/release.yml) | For Flutter and React Native: runs both of those with one build number |
+| [release.yml](../.github/workflows/release.yml) | For Flutter, React Native and Kotlin Multiplatform: runs both of those with one build number |
 | [promote.yml](../.github/workflows/promote.yml) | Sends a build that testers approved to the App Store and Play. Never rebuilds |
 | [fastlane/Fastfile](../fastlane/Fastfile) | The `build`, `upload` and `promote` lanes for both platforms, which the workflows run |
 
@@ -110,6 +112,7 @@ Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, be
 - **CocoaPods only works if `Pods/` is committed.** The lanes build the workspace, but nothing runs `pod install` yet. That leaves out most older React Native apps until they [move to Swift Package Manager](https://reactnative.dev/blog/2026/12/09/react-native-0.89), which is the default since 0.89.
 - **React Native's own iOS frameworks aren't checked against a checksum.** They're downloaded for the exact version in `package-lock.json`, but React Native's own command doesn't compare them with the checksums it publishes. The JavaScript packages are checked, by `npm ci`.
 - **React Native apps have to use npm.** Yarn and pnpm have their own lockfiles, and nothing here reads those.
+- **Kotlin 2.5 can't build for iOS on an Intel Mac.** CI runs on Apple Silicon, so only laptops are affected. The Kotlin Multiplatform demo stays on 2.4 for that reason.
 - **One app ID, with no flavors or app extensions.** An app with those replaces the `build` lane with `override_lane`.
 - **An Android app whose version code is already higher than a timestamp can't switch to them.** Play refuses a lower number, and date-based codes like `2026122301` are higher.
 - **An App Store update needs "What's New" text,** in the app's `fastlane/metadata/en-US/release_notes.txt`.

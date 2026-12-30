@@ -43,7 +43,7 @@ def use_api_key
   )
 end
 
-# Flutter, React Native and native apps are built differently. After that, everything is the same.
+# Each kind of app is built differently. After that, everything is the same.
 def flutter?
   return File.exist?("../pubspec.yaml")
 end
@@ -51,6 +51,11 @@ end
 # A native app can have a package.json too, for its tools.
 def react_native?
   return File.exist?("../package.json") && File.read("../package.json").include?('"react-native"')
+end
+
+# Kotlin Multiplatform's project wizard puts the two apps in iosApp/ and androidApp/.
+def kotlin_multiplatform?
+  return File.exist?("../iosApp")
 end
 
 # React Native's iOS frameworks aren't in the app's repo. This downloads the version in
@@ -63,12 +68,24 @@ def commit
   return ENV["GITHUB_SHA"] || last_git_commit[:commit_hash]
 end
 
+# The folder with the Xcode project in it.
+def xcode_folder
+  if react_native?
+    folder = "../ios"
+  elsif kotlin_multiplatform?
+    folder = "../iosApp"
+  else
+    folder = ".."
+  end
+  return folder
+end
+
 # The path of the Xcode project, without its extension. The project, scheme and target share a name.
 def xcode_project
   return "ios/Runner" if flutter?
 
-  projects = Dir[react_native? ? "../ios/*.xcodeproj" : "../*.xcodeproj"]
-  place = react_native? ? "in ios/" : "next to fastlane/"
+  projects = Dir["#{xcode_folder}/*.xcodeproj"]
+  place = xcode_folder == ".." ? "next to fastlane/" : "in #{File.basename(xcode_folder)}/"
   UI.user_error!("Expected one .xcodeproj #{place}, but found #{projects.size}") unless projects.size == 1
   return projects.first.delete_prefix("../").delete_suffix(".xcodeproj")
 end
@@ -90,8 +107,13 @@ def gradle_folder
   return react_native? ? "../android" : ".."
 end
 
+# The Gradle module that makes the Android app.
+def android_module
+  return kotlin_multiplatform? ? "androidApp" : "app"
+end
+
 def gradle_build(*tasks)
-  ENV["BUILD_NUMBER"] = build_number # app/build.gradle.kts reads these two, and VERSION
+  ENV["BUILD_NUMBER"] = build_number # the app's Gradle file reads these two, and VERSION
   ENV["GIT_SHA"] = commit
   Dir.chdir(gradle_folder) { sh("./gradlew", *tasks) }
 end
@@ -110,12 +132,12 @@ def check_upload_key(aab)
   ours = sh("keytool", "-exportcert", "-rfc", "-keystore", ENV["KEYSTORE_PATH"], "-alias", ENV["KEY_ALIAS"],
             "-storepass:env", "KEYSTORE_PASSWORD", log: false)
   if find_certificate(signed) != find_certificate(ours)
-    UI.user_error!("The app isn't signed with your upload key. Does app/build.gradle.kts read KEYSTORE_PATH?")
+    UI.user_error!("The app isn't signed with your upload key. Does #{android_module}/build.gradle.kts read KEYSTORE_PATH?")
   end
 end
 
 platform :ios do
-  desc "Run a native app's tests on a simulator. A Flutter app uses `flutter test`, and React Native `npm test`"
+  desc "Run a native or Kotlin Multiplatform app's tests on a simulator. A Flutter app uses `flutter test`, and React Native `npm test`"
   lane :test do
     run_tests(**xcode_options)
   end
@@ -193,25 +215,27 @@ platform :ios do
 end
 
 platform :android do
-  desc "Lint, test and build a native app. A Flutter app uses `flutter test`, and React Native `npm test`"
+  desc "Lint, test and build a native or Kotlin Multiplatform app. A Flutter app uses `flutter test`, and React Native `npm test`"
   lane :test do
-    gradle_build(":app:lintDebug", ":app:testDebugUnitTest", ":app:assembleDebug")
+    tasks = [":#{android_module}:lintDebug", ":#{android_module}:testDebugUnitTest", ":#{android_module}:assembleDebug"]
+    tasks.unshift("testAndroidHostTest") if kotlin_multiplatform? # the tests of the shared code, without a phone
+    gradle_build(*tasks)
   end
 
   desc "Build and sign build/app.aab"
   lane :build do
-    # app/build.gradle.kts reads these
+    # The app's Gradle file reads these
     require_env!("KEYSTORE_PATH", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
     require_env!("VERSION") unless flutter? # Flutter reads its version from pubspec.yaml
     if flutter?
       flutter_build("appbundle")
       output = "../build/app/outputs"
     else
-      gradle_build(":app:bundleRelease")
-      output = "#{gradle_folder}/app/build/outputs"
+      gradle_build(":#{android_module}:bundleRelease")
+      output = "#{gradle_folder}/#{android_module}/build/outputs"
       FileUtils.mkdir_p("../build")
     end
-    FileUtils.cp("#{output}/bundle/release/app-release.aab", "../build/app.aab")
+    FileUtils.cp("#{output}/bundle/release/#{android_module}-release.aab", "../build/app.aab")
     check_upload_key("../build/app.aab")
   end
 
