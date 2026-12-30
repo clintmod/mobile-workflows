@@ -28,6 +28,8 @@ jobs:
           docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
           -color -ignore 'specifying action "\$/' -ignore 'reusable workflow call "\$/' -ignore 'unexpected key "cache-mode"'
       - run: docker run --rm -v "$PWD:/repo:ro" -w /repo koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 scripts/*.sh actions/*/*.sh
+      # Every app's CI runs the gems in fastlane/Gemfile.lock.
+      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 scan source --recursive /repo
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler-cache: true
