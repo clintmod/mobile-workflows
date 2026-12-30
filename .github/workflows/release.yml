@@ -28,6 +28,10 @@ on:
         description: Leave empty to use the version in the app's .xcode-version file
         type: string
         default: ""
+      test-release:
+        description: Only for testing this repo. Takes the keys from "pipeline-test", so nobody has to approve it
+        type: boolean
+        default: false
     # Each app keeps these in two environments, "signing" and "beta".
     secrets:
       MATCH_PASSWORD: { required: false }
@@ -71,6 +75,7 @@ jobs:
       attestations: write
     with:
       build-number: ${{ needs.build-number.outputs.build-number }}
+      test-release: ${{ inputs.test-release }}
       upload: ${{ inputs.upload-ios }}
       xcode: ${{ inputs.xcode }}
     secrets:
@@ -92,6 +97,7 @@ jobs:
       attestations: write
     with:
       build-number: ${{ needs.build-number.outputs.build-number }}
+      test-release: ${{ inputs.test-release }}
       upload: ${{ inputs.upload-android }}
       play-release-status: ${{ inputs.play-release-status }}
     secrets:

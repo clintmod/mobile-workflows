@@ -4,6 +4,8 @@
 - [Promoting to production](#promoting-to-production)
 - [If something fails](#if-something-fails)
 - [Changing the pipelines](#changing-the-pipelines)
+  - [Testing a release before you merge](#testing-a-release-before-you-merge)
+  - [Publishing a version](#publishing-a-version)
 
 To set up an app's `release.yml`, see [using it](using-it.md#releasing).
 
@@ -70,11 +72,34 @@ Neither store can put an old version back on someone's phone. A feature flag can
 
 ## Changing the pipelines
 
-Every app runs `main`, so a merge here reaches it on its next run. A pull request can't merge until the checks pass on every demo app, with the latest `main` in it.
+Every app runs `main`, so a merge here reaches it on its next run. A pull request can't merge until it includes the latest `main`, the checks pass on every demo app, and a test release has worked.
 
 - **If a change breaks the apps, revert it.** One revert fixes all of them.
 - **A change can't ask apps to edit their files first.** Add the new way next to the old one, move the apps over, then remove the old one.
 - **A new check that can fail an app starts as an input that's off.** One app turns it on, then the rest. Then it becomes the default, and the input goes away.
+
+### Testing a release before you merge
+
+The checks never sign or upload anything, so a change could pass them and still break every release. This runs the real thing:
+
+```sh
+mise run test-release 31 # the number of the pull request
+```
+
+It points the `candidate` branch at the pull request, and starts `test-pipelines.yml` in each demo app, which calls the pipelines on that branch. Then it writes the result on the pull request.
+
+| App | What the test does |
+|---|---|
+| iOS | Signs, scans, uploads to TestFlight and waits for Apple to accept the build |
+| Flutter | The same for iOS. Android is signed and scanned, but not uploaded until the Play account is verified |
+| Android | Signs and scans. It has no Play listing |
+| React Native | Signs and scans the Android half. The iOS half needs its Apple setup first |
+
+- **Nobody approves it.** The keys are in an environment of their own, `pipeline-test`, that only the app's `main` can use. Real releases still wait for an approval.
+- **So read the change first.** The command gives unmerged code the demo apps' keys. That's why someone runs it, instead of every pull request starting it by itself.
+- **The uploads are real,** as version 0.0.1 for the native app, so it's never the newest one in TestFlight. The build isn't added to any testing group. A group with automatic distribution turned on would still get it.
+- **A change that can't affect a release passes right away,** like one that only touches the docs.
+- **Promotion isn't tested,** because it sends an app to the public stores.
 
 ### Publishing a version
 

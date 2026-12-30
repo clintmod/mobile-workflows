@@ -23,6 +23,10 @@ on:
         description: Only for release.yml, so both platforms get the same one. Leave it empty
         type: string
         default: ""
+      test-release:
+        description: Only for testing this repo. Takes the keys from "pipeline-test", so nobody has to approve it
+        type: boolean
+        default: false
     # Each app keeps these in two environments, "signing" and "beta".
     secrets:
       MATCH_PASSWORD: { required: false }
@@ -59,13 +63,14 @@ jobs:
         uses: $/actions/release-version
         with:
           build-number: ${{ inputs.build-number }}
+          test-release: ${{ inputs.test-release }}
 
   build:
     needs: version
     runs-on: macos-26
     timeout-minutes: 45
     environment:
-      name: signing
+      name: ${{ inputs.test-release && 'pipeline-test' || 'signing' }}
       deployment: false # only holds the keys, so don't list it as a deployment
     permissions:
       contents: read
@@ -121,10 +126,10 @@ jobs:
 
   upload:
     if: inputs.upload
-    needs: [build, scan]
+    needs: [version, build, scan]
     runs-on: macos-26 # Apple's upload tool needs a Mac
-    timeout-minutes: 30
-    environment: beta # waits here for a reviewer
+    timeout-minutes: 75 # only a test waits for Apple. Without that, it's a few minutes
+    environment: ${{ inputs.test-release && 'pipeline-test' || 'beta' }} # beta waits here for a reviewer
     cache-mode: none
     permissions:
       contents: read
@@ -150,6 +155,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - run: bundle exec fastlane ios upload
         env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      - if: inputs.test-release
+        run: bundle exec fastlane ios check_processing
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          BUILD_NUMBER: ${{ needs.version.outputs.build-number }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
