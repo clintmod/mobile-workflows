@@ -9,7 +9,7 @@
 # fixed name, "candidate". This moves that branch to the pull request, then starts each app.
 set -euo pipefail
 
-apps=(mobile-demo-ios mobile-demo-android mobile-demo-flutter mobile-demo-react-native)
+apps=(mobile-demo-ios mobile-demo-android mobile-demo-flutter mobile-demo-react-native mobile-demo-kotlin-multiplatform)
 
 fail() { echo "$1" >&2; exit 1; }
 

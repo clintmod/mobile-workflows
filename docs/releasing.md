@@ -93,7 +93,7 @@ It points the `candidate` branch at the pull request, and starts `test-pipelines
 | iOS | Signs, scans, uploads to TestFlight and waits for Apple to accept the build |
 | Flutter | The same for iOS. Android is signed and scanned, but not uploaded until the Play account is verified |
 | Android | Signs and scans. It has no Play listing |
-| React Native | Signs and scans the Android half. The iOS half needs its Apple setup first |
+| React Native, Kotlin Multiplatform | Signs and scans the Android half. The iOS half needs its Apple setup first |
 
 - **Nobody approves it.** The keys are in an environment of their own, `pipeline-test`, that only the app's `main` can use. Real releases still wait for an approval.
 - **So read the change first.** The command gives unmerged code the demo apps' keys. That's why someone runs it, instead of every pull request starting it by itself.

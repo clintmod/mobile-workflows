@@ -566,6 +566,21 @@ ios upload
     ipa: "build/app.ipa"
     skip_waiting_for_build_processing: true
 
+ios check_processing
+  app_store_connect_api_key
+    key_id: "fake ASC_KEY_ID"
+    issuer_id: "fake ASC_ISSUER_ID"
+    key_content: "fake ASC_KEY_P8"
+    is_key_content_base64: true
+  wait_for_build_processing_to_be_complete
+    app_id: "Apple's ID for com.example.app"
+    platform: "ios"
+    app_version: "1.2.3"
+    build_version: "1790000000"
+    poll_interval: 30
+    timeout_duration: 2700
+    return_spaceship_testflight_build: false
+
 ios promote
   app_store_connect_api_key
     key_id: "fake ASC_KEY_ID"
