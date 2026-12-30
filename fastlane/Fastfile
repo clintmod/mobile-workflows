@@ -188,6 +188,25 @@ platform :ios do
     upload_to_testflight(ipa: "build/app.ipa", skip_waiting_for_build_processing: true)
   end
 
+  desc "Wait for Apple to process an uploaded build, and fail if it's turned down. Can take a while"
+  lane :check_processing do
+    require_env!("VERSION", "BUILD_NUMBER")
+    use_api_key
+    app = Spaceship::ConnectAPI::App.find(app_id)
+    build = FastlaneCore::BuildWatcher.wait_for_build_processing_to_be_complete(
+      app_id: app.id,
+      platform: "ios",
+      app_version: ENV["VERSION"],
+      build_version: build_number,
+      poll_interval: 30, # seconds
+      timeout_duration: 45 * 60,
+      return_spaceship_testflight_build: false # the older kind of build doesn't say why it failed
+    )
+    unless build.processing_state == "VALID"
+      UI.user_error!("Apple turned down build #{build_number}: #{build.processing_state}")
+    end
+  end
+
   desc "Send a TestFlight build to App Review. Once approved, it goes out over 7 days"
   lane :promote do
     require_env!("VERSION", "BUILD_NUMBER")

@@ -17,6 +17,8 @@ if [ -f pubspec.yaml ]; then
   pubspec=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml)
   [ "${version:=$pubspec}" = "$pubspec" ] || fail "The tag is $GITHUB_REF_NAME, but pubspec.yaml says $pubspec."
 fi
+# A native app keeps no version, and a test has no tag. This one is never higher than a real one.
+if [ "$TEST_RELEASE" = true ]; then version=${version:-0.0.1}; fi
 [ -n "${version:-}" ] || fail "Run this on a version tag. Only a Flutter app has its version in a file."
 
 # Seconds since 1970: always goes up, and fits both stores.

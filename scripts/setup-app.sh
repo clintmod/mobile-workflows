@@ -5,6 +5,7 @@
 #   signing:  only a v* tag can use it
 #   beta:     the same, and you must approve each release
 #   production: the same as beta, for promoting to the public stores
+#   pipeline-test: only main can use it, and nobody approves. For testing the pipelines on this app
 #   releases: once published, nobody can change its files, which say what build a version is
 #
 #   setup-app.sh OWNER/APP JOB    JOB is the job name in the app's check.yml, like flutter or kotlin-multiplatform
@@ -59,23 +60,26 @@ rule "Lock version tags" '{
   "rules": [{"type": "deletion"}, {"type": "update"}]
 }'
 
-# The tag rules above come first: they're what makes it safe to let a tag use the secrets.
+# The rules above come first: they're what makes it safe to let a tag, or main, use the secrets.
+# environment NAME SETTINGS tag|branch PATTERN
 environment() {
-  local name=$1 settings=$2 policies="repos/$repo/environments/$1/deployment-branch-policies" id
+  local name=$1 settings=$2 type=$3 pattern=$4 policies="repos/$repo/environments/$1/deployment-branch-policies" id
+  local wanted=".type == \"$type\" and .name == \"$pattern\""
   gh api --method PUT "repos/$repo/environments/$name" --input - <<<"$settings" >/dev/null
-  if [ -z "$(gh api "$policies" --jq '.branch_policies[] | select(.type == "tag" and .name == "v*").id')" ]; then
-    gh api --method POST "$policies" -f name='v*' -f type=tag >/dev/null
+  if [ -z "$(gh api "$policies" --jq ".branch_policies[] | select($wanted).id")" ]; then
+    gh api --method POST "$policies" -f name="$pattern" -f type="$type" >/dev/null
   fi
-  for id in $(gh api "$policies" --jq '.branch_policies[] | select(.type != "tag" or .name != "v*").id'); do
+  for id in $(gh api "$policies" --jq ".branch_policies[] | select($wanted | not).id"); do
     gh api --method DELETE "$policies/$id"
   done
-  echo "$repo: $name is for v* tags"
+  echo "$repo: $name is for the $type $pattern"
 }
 
-tags_only='"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}'
-environment signing "{$tags_only}"
+own_rules='"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}'
+environment signing "{$own_rules}" tag 'v*'
+environment pipeline-test "{$own_rules}" branch main
 for name in beta production; do
-  environment "$name" "{$tags_only, \"reviewers\": [{\"type\": \"User\", \"id\": $me}]}"
+  environment "$name" "{$own_rules, \"reviewers\": [{\"type\": \"User\", \"id\": $me}]}" tag 'v*'
 done
 
 gh api --method PUT "repos/$repo/immutable-releases" >/dev/null

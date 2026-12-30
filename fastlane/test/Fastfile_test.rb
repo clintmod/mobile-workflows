@@ -7,6 +7,7 @@ require_relative "check_coverage" # has to come before test/unit
 require "test/unit"
 require "fastlane"
 require "tmpdir"
+REAL_WAIT = FastlaneCore::BuildWatcher.method(:wait_for_build_processing_to_be_complete)
 require_relative "stubbed_fastlane_api"
 
 load FASTFILE
@@ -22,11 +23,15 @@ class FastfileTest < Test::Unit::TestCase
     "ios certificates" => ["MATCH_PASSWORD", *API_KEY],
     "ios build" => ["MATCH_PASSWORD"],
     "ios upload" => API_KEY,
+    "ios check_processing" => ["VERSION", "BUILD_NUMBER", *API_KEY],
     "ios promote" => ["VERSION", "BUILD_NUMBER", *API_KEY],
     "android build" => KEYSTORE,
     "android upload" => ["PLAY_JSON_KEY"],
     "android promote" => %w[VERSION BUILD_NUMBER PLAY_JSON_KEY ROLLOUT]
   }.freeze
+
+  # Read before the stub replaces it.
+  WAIT_OPTIONS = REAL_WAIT.parameters.map(&:last).freeze
 
   # What makes an app one kind or the other is its files.
   APPS = {
@@ -50,6 +55,7 @@ class FastfileTest < Test::Unit::TestCase
     ENV["VERSION"] = "1.2.3"
     ENV["ROLLOUT"] = "5"
     ENV.delete("PLAY_RELEASE_STATUS")
+    $processing_state = "VALID"
     TOPLEVEL_BINDING.receiver.instance_variable_set(:@build_number, nil) # the Fastfile remembers it
     $calls.clear
   end
@@ -79,6 +85,11 @@ class FastfileTest < Test::Unit::TestCase
     Fastlane.load_actions
     $calls.each do |lane, action, _, options|
       next if %i[sh cp].include?(action)
+
+      if action == :wait_for_build_processing_to_be_complete # part of Fastlane, but not an action
+        assert_empty options.keys - WAIT_OPTIONS, lane
+        next
+      end
 
       known = Fastlane::Actions.action_class_ref(action.to_s).available_options.map(&:key)
       assert_empty options.keys - known, "#{lane}: #{action} doesn't have these options"
@@ -203,6 +214,11 @@ class FastfileTest < Test::Unit::TestCase
     ["ios promote", "android promote"].each { |name| run_lane(name) }
     assert_empty actions & %i[match build_app sh upload_to_testflight]
     assert_empty $calls.flat_map { |call| call.last.keys } & %i[ipa aab apk]
+  end
+
+  def test_a_build_that_apple_turns_down_fails
+    $processing_state = "INVALID"
+    assert_raise_message("Apple turned down build 1790000000: INVALID") { run_lane("ios check_processing") }
   end
 
   def test_rollout_is_from_1_to_100_percent

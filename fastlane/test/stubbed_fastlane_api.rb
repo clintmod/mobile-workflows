@@ -29,6 +29,16 @@ ACTIONS.each do |action|
   end
 end
 
+# What Apple says about an upload. A test can change it.
+$processing_state = "VALID"
+
+def (Spaceship::ConnectAPI::App).find(app_id) = Struct.new(:id).new("Apple's ID for #{app_id}")
+
+def (FastlaneCore::BuildWatcher).wait_for_build_processing_to_be_complete(**options)
+  $calls << [$lane, :wait_for_build_processing_to_be_complete, [], options]
+  return Struct.new(:processing_state).new($processing_state)
+end
+
 def FileUtils.mkdir_p(_dir) = nil
 def FileUtils.cp(from, to) = $calls << [$lane, :cp, [from, to], {}]
 

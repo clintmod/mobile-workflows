@@ -23,6 +23,10 @@ on:
         description: Only for release.yml, so both platforms get the same one. Leave it empty
         type: string
         default: ""
+      test-release:
+        description: Only for testing this repo. Takes the keys from "pipeline-test", so nobody has to approve it
+        type: boolean
+        default: false
     # Each app keeps these in two environments, "signing" and "beta".
     secrets:
       ANDROID_KEYSTORE_BASE64: { required: false }
@@ -54,13 +58,14 @@ jobs:
         uses: $/actions/release-version
         with:
           build-number: ${{ inputs.build-number }}
+          test-release: ${{ inputs.test-release }}
 
   build:
     needs: version
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     environment:
-      name: signing
+      name: ${{ inputs.test-release && 'pipeline-test' || 'signing' }}
       deployment: false # only holds the keys, so don't list it as a deployment
     permissions:
       contents: read
@@ -112,7 +117,7 @@ jobs:
     needs: [build, scan]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    environment: beta # waits here for a reviewer
+    environment: ${{ inputs.test-release && 'pipeline-test' || 'beta' }} # beta waits here for a reviewer
     cache-mode: none
     permissions:
       contents: read
