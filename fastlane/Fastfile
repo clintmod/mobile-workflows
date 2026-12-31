@@ -150,7 +150,7 @@ platform :ios do
   desc "Run a native or Kotlin Multiplatform app's tests on a simulator. A Flutter app uses `flutter test`, and React Native `npm test`"
   lane :test do
     install_pods
-    run_tests(**xcode_options)
+    run_tests(**xcode_options, skip_build: true) # `test` builds the app too
   end
 
   desc "Make the certificate and profile, or fetch them if they exist. For a laptop: CI only reads them"

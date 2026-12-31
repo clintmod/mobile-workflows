@@ -193,7 +193,9 @@ class FastfileTest < Test::Unit::TestCase
     make_app("Native")
     FileUtils.touch("#{$app}/App.xcworkspace")
     run_lane("ios test")
-    assert_equal({ workspace: "App.xcworkspace", scheme: "App" }, $calls.last.last)
+    options = $calls.last.last
+    assert_equal ["App.xcworkspace", "App"], [options[:workspace], options[:scheme]]
+    assert_not_include options.keys, :project
   end
 
   def test_pods_are_installed_before_the_app_is_built
