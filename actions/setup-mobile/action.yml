@@ -3,7 +3,7 @@ description: Installs only what the job needs, with caching
 
 inputs:
   framework:
-    description: Install Flutter, or Node and the JavaScript packages for React Native, at the app's exact versions. On a Mac, also Java for Kotlin Multiplatform. Does nothing for a native app
+    description: Install Flutter, or Node and the JavaScript packages for React Native, at the app's exact versions. On a Mac, also Java for Kotlin Multiplatform, and CocoaPods for an app with a Podfile
     default: "true"
   gems:
     description: Install Ruby at the app's version, and Fastlane and the lanes from this repo
@@ -67,6 +67,41 @@ runs:
       with:
         path: ~/.konan
         key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+    # Xcode downloads Swift packages by itself, and keeps a copy of each repo here. This runs before
+    # `npm ci`, or it would also find the lock files inside node_modules.
+    - if: inputs.framework == 'true' && runner.os == 'macOS' && hashFiles('**/swiftpm/Package.resolved') != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/Library/Caches/org.swift.swiftpm
+        key: swift-packages-${{ runner.os }}-${{ hashFiles('**/swiftpm/Package.resolved') }}
+
+    # The same places as install_pods in fastlane/Fastfile, which runs `pod install`. This only gets
+    # it ready: CocoaPods at the version in the app's Gemfile.lock, and the pods it downloaded before.
+    # The app's gems have a folder of their own, so they can't get mixed up with the ones for the lanes.
+    - if: inputs.framework == 'true' && inputs.gems == 'true' && runner.os == 'macOS'
+      id: pods
+      shell: bash
+      run: |
+        if [ -f Podfile ] || [ -f iosApp/Podfile ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.pods.outputs.found == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/app-gems
+        key: app-gems-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Gemfile.lock', 'mise.toml', '.ruby-version') }}
+    - if: steps.pods.outputs.found == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/Library/Caches/CocoaPods
+        key: pods-${{ runner.os }}-${{ hashFiles('Podfile.lock', 'iosApp/Podfile.lock') }}
+    - if: steps.pods.outputs.found == 'true'
+      shell: bash
+      run: |
+        unset BUNDLE_GEMFILE # it points at the lanes' gems. This is about the app's
+        bundle config set --local path "$RUNNER_TEMP/app-gems"
+        bundle config set --local deployment true
+        bundle install
+        bundle exec pod --version
 
     # The same test as react_native? in fastlane/Fastfile.
     - if: inputs.framework == 'true'

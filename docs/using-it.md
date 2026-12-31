@@ -29,7 +29,7 @@ The app needs these first:
 - **Flutter:** an exact Flutter version in `pubspec.yaml`, under `environment: flutter:`, and a committed `pubspec.lock`. For Android, a Gradle file that [signs with the key the pipeline passes in](https://github.com/clintmod/mobile-demo-flutter/blob/main/android/app/build.gradle.kts). Flutter's own template signs with a debug key
 - **React Native:** version 0.87 or later, on Swift Package Manager. An exact Node version in `mise.toml`, a committed `package-lock.json`, and `lint`, `typecheck` and `test` scripts in `package.json`. One Xcode project in `ios/`, with a shared scheme and a target that have the project's name. A Gradle file that [reads the version and the signing key](https://github.com/clintmod/mobile-demo-react-native/blob/main/android/app/build.gradle), because React Native's template signs with a debug key
 - **Kotlin Multiplatform:** the folders that [Kotlin's project wizard](https://kmp.jetbrains.com) makes: the Android app in a module named `androidApp`, and one Xcode project in `iosApp/`, with a shared scheme and a target that have the project's name. Shared code in its own modules, with `withHostTest {}` so its tests run without a phone. `gradlew` next to `fastlane/`. The versions and the signing key work the same way as in the native apps below
-- **Native iOS:** one Xcode project next to `fastlane/`, with a shared scheme and a target that have the project's name. Its version has to come from the `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` build settings, which is how Xcode sets up a new project. The pipeline passes those in, and numbers typed into `Info.plist` would ignore them
+- **Native iOS:** one Xcode project next to `fastlane/`, with a shared scheme and a target that have the project's name. Its version has to come from the `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` build settings, which is how Xcode sets up a new project. The pipeline passes those in, and numbers typed into `Info.plist` would ignore them. With Swift packages, commit `Package.resolved`. With CocoaPods, commit `Podfile.lock`, and put `gem "cocoapods", "~> 1.17"` in the `Gemfile`. Without the version, Bundler can go back to 1.10, because newer ones need an older `public_suffix` than Fastlane's
 - **Native Android:** a module named `app`, with a Gradle file that [reads the version and the signing key](https://github.com/clintmod/mobile-demo-android/blob/main/app/build.gradle.kts)
 
 To protect the app's repo and create its environments, run `mise run setup-app OWNER/APP flutter` here, with the job name from its `check.yml`.
@@ -78,7 +78,7 @@ The Flutter app has a [full example](https://github.com/clintmod/mobile-demo-flu
 
 In CI, the lanes and Fastlane come from the same commit of this repo as the workflow that runs them. An app can't end up with a new workflow and old lanes, and Fastlane gets updated once, [here](../fastlane/mobile_lanes.gemspec).
 
-The app's own `Gemfile` is for laptops. The lanes are a small gem, and it brings Fastlane with it:
+The app's own `Gemfile` is for laptops, except that CI takes CocoaPods from it. The lanes are a small gem, and it brings Fastlane with it:
 
 ```ruby
 # Gemfile
@@ -89,7 +89,7 @@ require "mobile_lanes"
 import MobileLanes::FASTFILE
 ```
 
-An app keeps only what's its own: its ID in `Appfile`, and where its certificates live in `Matchfile`. That also says `readonly true`, because `match` makes new certificates by default. Only the `certificates` lane may. If one app needs something different, it replaces that lane with `override_lane` and still shares the rest. If it needs a Fastlane plugin, add that to [fastlane/Gemfile](../fastlane/Gemfile) here, because CI doesn't read the app's.
+An app keeps only what's its own: its ID in `Appfile`, and where its certificates live in `Matchfile`. That also says `readonly true`, because `match` makes new certificates by default. Only the `certificates` lane may. If one app needs something different, it replaces that lane with `override_lane` and still shares the rest. If it needs a Fastlane plugin, add that to [fastlane/Gemfile](../fastlane/Gemfile) here, because CI only takes CocoaPods from the app's.
 
 A laptop uses the commit in the app's `Gemfile.lock`. Dependabot moves it every week, or run `bundle update mobile_lanes`.
 
@@ -113,7 +113,7 @@ Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, be
 
 ## What an app can run into
 
-- **CocoaPods only works if `Pods/` is committed.** The lanes build the workspace, but nothing runs `pod install` yet. That leaves out most older React Native apps until they [move to Swift Package Manager](https://reactnative.dev/blog/2026/12/09/react-native-0.89), which is the default since 0.89.
+- **CocoaPods works in native and Kotlin Multiplatform apps.** If there's a `Podfile` next to the Xcode project, the lanes run `pod install --deployment` and build the workspace. It fails if `Podfile.lock` is out of date. CocoaPods 1.17 also fails the dependency scan, because it needs an `activesupport` with a known vulnerability. The iOS demo's [Gemfile](https://github.com/clintmod/mobile-demo-ios/blob/main/Gemfile) shows how to get the fix before CocoaPods releases it. The app can have Swift packages too. Then Xcode reads the `Package.resolved` in the workspace, not the one in the project, so commit that one. Nothing here runs `pod install` for React Native, which leaves out most older apps until they [move to Swift Package Manager](https://reactnative.dev/blog/2026/12/09/react-native-0.89), which is the default since 0.89.
 - **React Native's own iOS frameworks aren't checked against a checksum.** They're downloaded for the exact version in `package-lock.json`, but React Native's own command doesn't compare them with the checksums it publishes. The JavaScript packages are checked, by `npm ci`.
 - **React Native apps have to use npm.** Yarn and pnpm have their own lockfiles, and nothing here reads those.
 - **Kotlin 2.5 can't build for iOS on an Intel Mac.** CI runs on Apple Silicon, so only laptops are affected. The Kotlin Multiplatform demo stays on 2.4 for that reason.
