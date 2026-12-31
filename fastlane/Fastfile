@@ -1,9 +1,12 @@
 # The lanes every app shares. An app imports this file and keeps only its Appfile and Matchfile.
 # The work lives here, not in the CI files, so it runs the same on a laptop and on any CI.
 #
+#   lint, test and debug_build   check a pull request, and need no secrets
 #   build   signs, but can't upload
 #   upload  uploads, but can't sign
 #   promote releases a build that's already uploaded
+
+require "etc"
 
 # Read when a lane needs it, so an Android app doesn't have to set it.
 def app_id
@@ -25,11 +28,13 @@ def require_env!(*names)
 end
 
 # Fastlane runs shell commands from ./fastlane, so step up to the app first.
+def run_in_app(*command)
+  Dir.chdir("..") { sh(*command) }
+end
+
 def flutter_build(*args)
-  Dir.chdir("..") do
-    sh("flutter", "build", *args, "--release", "--build-number=#{build_number}",
-       "--dart-define=BUILD_NUMBER=#{build_number}", "--dart-define=GIT_SHA=#{commit}")
-  end
+  run_in_app("flutter", "build", *args, "--release", "--build-number=#{build_number}",
+      "--dart-define=BUILD_NUMBER=#{build_number}", "--dart-define=GIT_SHA=#{commit}")
 end
 
 # An API key instead of an Apple ID: no password, no two-factor code. Later steps pick it up.
@@ -61,7 +66,7 @@ end
 # React Native's iOS frameworks aren't in the app's repo. This downloads the version in
 # package-lock.json, and links the app's native libraries.
 def add_react_native_frameworks
-  Dir.chdir("..") { sh("npx", "--no", "react-native", "spm", "update", "--yes") }
+  run_in_app("npx", "--no", "react-native", "spm", "update", "--yes")
 end
 
 def commit
@@ -124,8 +129,18 @@ def android_module
   return kotlin_multiplatform? ? "androidApp" : "app"
 end
 
-def gradle(*tasks)
+def run_gradlew(*tasks)
   Dir.chdir(gradle_folder) { sh("./gradlew", *tasks) }
+end
+
+# The task that runs Kotlin's tests on a simulator. It's named after the Mac's own processor.
+def kotlin_simulator_test
+  return Etc.uname[:machine] == "arm64" ? "iosSimulatorArm64Test" : "iosX64Test"
+end
+
+# The lint, test and debug_build lanes that only Flutter and React Native have.
+def not_for_this_app!
+  UI.user_error!("This lane is for Flutter and React Native. This app has `ios lint`, `ios test` and `android test`")
 end
 
 # keytool prints other text around the certificate, and its line endings vary.
@@ -146,9 +161,52 @@ def check_upload_key(aab)
   end
 end
 
+desc "Check the format and the code of a Flutter or React Native app"
+lane :lint do
+  if flutter?
+    run_in_app("dart", "format", "--output=none", "--set-exit-if-changed", "lib", "test")
+    run_in_app("flutter", "analyze")
+  elsif react_native?
+    run_in_app("npm", "run", "lint") # the app's package.json says what these run
+    run_in_app("npm", "run", "typecheck")
+  else
+    not_for_this_app!
+  end
+end
+
+desc "Run a Flutter or React Native app's tests. CI can split Flutter's: `fastlane test shards:3 shard:0`"
+lane :test do |options|
+  if flutter?
+    run_in_app("flutter", "test", "--total-shards", options.fetch(:shards, 1).to_s, "--shard-index", options.fetch(:shard, 0).to_s)
+  elsif react_native?
+    run_in_app("npm", "test")
+  else
+    not_for_this_app!
+  end
+end
+
 platform :ios do
-  desc "Run a native or Kotlin Multiplatform app's tests on a simulator. A Flutter app uses `flutter test`, and React Native `npm test`"
+  desc "Check the format of a native or Kotlin Multiplatform app's Swift files"
+  lane :lint do
+    run_in_app("git ls-files -z '*.swift' | xargs -0 xcrun swift-format lint --strict")
+  end
+
+  desc "Build a Flutter or React Native app for a simulator, to see that it compiles"
+  lane :debug_build do
+    if flutter?
+      run_in_app("flutter", "build", "ios", "--simulator", "--debug")
+    elsif react_native?
+      add_react_native_frameworks
+      run_in_app("npx", "--no", "react-native", "build-ios", "--mode", "Debug")
+    else
+      not_for_this_app!
+    end
+  end
+
+  desc "Run a native or Kotlin Multiplatform app's tests on a simulator"
   lane :test do
+    # The shared tests ran on Java in `android test`. For iOS, another compiler makes that code.
+    run_gradlew(kotlin_simulator_test) if kotlin_multiplatform?
     install_pods
     run_tests(**xcode_options, skip_build: true) # `test` builds the app too
   end
@@ -247,13 +305,25 @@ platform :ios do
 end
 
 platform :android do
-  desc "Lint, test and build a native or Kotlin Multiplatform app. A Flutter app uses `flutter test`, and React Native `npm test`"
+  desc "Build a debug version of a Flutter or React Native app, to see that it compiles"
+  lane :debug_build do
+    if flutter?
+      run_in_app("flutter", "build", "apk", "--debug")
+    elsif react_native?
+      # One kind of processor is enough to see that it compiles. A release builds all four.
+      run_gradlew(":app:assembleDebug", "-PreactNativeArchitectures=x86_64")
+    else
+      not_for_this_app!
+    end
+  end
+
+  desc "Lint, test and build a native or Kotlin Multiplatform app"
   lane :test do
     tasks = [":#{android_module}:lintDebug", ":#{android_module}:testDebugUnitTest", ":#{android_module}:assembleDebug"]
     tasks.unshift("testAndroidHostTest") if kotlin_multiplatform? # the tests of the shared code, without a phone
     # This doesn't pass in the build number or the commit. They're new every time, so Gradle would
     # compile the app again instead of reusing what it has.
-    gradle(*tasks)
+    run_gradlew(*tasks)
   end
 
   desc "Build and sign build/app.aab"
@@ -267,7 +337,7 @@ platform :android do
     else
       ENV["BUILD_NUMBER"] = build_number # the app's Gradle file reads these two, and VERSION
       ENV["GIT_SHA"] = commit
-      gradle(":#{android_module}:bundleRelease")
+      run_gradlew(":#{android_module}:bundleRelease")
       output = "#{gradle_folder}/#{android_module}/build/outputs"
       FileUtils.mkdir_p("../build")
     end

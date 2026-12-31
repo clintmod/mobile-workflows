@@ -41,10 +41,7 @@ jobs:
           repository: ${{ inputs.repository || github.repository }}
           persist-credentials: false
       - uses: $/actions/setup-mobile
-        with:
-          gems: "false"
-      - run: dart format --output=none --set-exit-if-changed lib test
-      - run: flutter analyze
+      - run: bundle exec fastlane lint
 
   test:
     runs-on: ubuntu-26.04
@@ -59,9 +56,7 @@ jobs:
           repository: ${{ inputs.repository || github.repository }}
           persist-credentials: false
       - uses: $/actions/setup-mobile
-        with:
-          gems: "false"
-      - run: flutter test --total-shards ${{ strategy.job-total }} --shard-index ${{ strategy.job-index }}
+      - run: bundle exec fastlane test shards:${{ strategy.job-total }} shard:${{ strategy.job-index }}
 
   build-android:
     if: inputs.android
@@ -74,9 +69,8 @@ jobs:
           persist-credentials: false
       - uses: $/actions/setup-mobile
         with:
-          gems: "false"
           java: "true"
-      - run: flutter build apk --debug
+      - run: bundle exec fastlane android debug_build
 
   build-ios:
     if: inputs.ios
@@ -89,10 +83,9 @@ jobs:
           persist-credentials: false
       - uses: $/actions/setup-mobile
         with:
-          gems: "false"
           xcode: ${{ inputs.xcode }}
           compile-cache: "true"
-      - run: flutter build ios --simulator --debug
+      - run: bundle exec fastlane ios debug_build
 
   # The one check to require in branch protection. Jobs above can be added or renamed
   # without touching the settings of every app.

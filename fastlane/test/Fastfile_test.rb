@@ -41,6 +41,10 @@ class FastfileTest < Test::Unit::TestCase
     "Kotlin Multiplatform" => %w[iosApp/iosApp.xcodeproj androidApp]
   }.freeze
 
+  # Flutter and React Native have one set of source files, so their checks aren't for one platform.
+  FRAMEWORK_CHECKS = ["lint", "test", "ios debug_build", "android debug_build"].freeze
+  NATIVE_CHECKS = ["ios lint", "ios test", "android test"].freeze
+
   # Only package.json gets read. The others just have to be there.
   FILES = { "package.json" => '{ "dependencies": { "react-native": "0.89.1" } }' }.freeze
 
@@ -56,6 +60,7 @@ class FastfileTest < Test::Unit::TestCase
     ENV["ROLLOUT"] = "5"
     ENV.delete("PLAY_RELEASE_STATUS")
     $processing_state = "VALID"
+    $processor = "arm64"
     TOPLEVEL_BINDING.receiver.instance_variable_set(:@build_number, nil) # the Fastfile remembers it
     $calls.clear
   end
@@ -94,6 +99,20 @@ class FastfileTest < Test::Unit::TestCase
       known = Fastlane::Actions.action_class_ref(action.to_s).available_options.map(&:key)
       assert_empty options.keys - known, "#{lane}: #{action} doesn't have these options"
     end
+  end
+
+  # An app imports this Fastfile, so a helper with the name of an action would replace that action
+  # in the app's own lanes.
+  def test_no_helper_has_the_name_of_a_fastlane_action
+    helpers = Object.private_instance_methods(false).select do |name|
+      Object.instance_method(name).source_location&.first == FASTFILE
+    end
+    assert_include helpers, :run_gradlew # so this fails if it stops finding them
+
+    Fastlane.load_actions
+    names = Fastlane::Actions.alias_actions.values.flatten.compact.map(&:to_sym)
+    Fastlane::ActionsList.all_actions { |_action, name| names << name.to_sym }
+    assert_empty helpers & names
   end
 
   def test_builds_do_not_need_the_store_login
@@ -180,6 +199,49 @@ class FastfileTest < Test::Unit::TestCase
     end
   end
 
+  def test_a_native_app_does_not_get_the_checks_of_the_frameworks
+    ["Native", "Kotlin Multiplatform"].each do |kind|
+      make_app(kind)
+      FRAMEWORK_CHECKS.each do |lane|
+        assert_raise_message(/for Flutter and React Native/) { run_lane(lane) }
+      end
+    end
+    assert_empty $calls
+  end
+
+  def test_checks_need_no_secrets
+    (SIGNING + STORE + ["VERSION", "BUILD_NUMBER"]).each { |name| ENV.delete(name) }
+    APPS.each_key do |kind|
+      make_app(kind)
+      (lanes_for(kind) & (FRAMEWORK_CHECKS + NATIVE_CHECKS)).each { |lane| run_lane(lane) }
+    end
+    assert_empty actions - %i[sh run_tests]
+  end
+
+  def test_ci_can_split_the_tests_of_flutter
+    run_lane("test", { shards: 3, shard: 2 })
+    assert_equal %w[flutter test --total-shards 3 --shard-index 2], $calls.last[2]
+  end
+
+  # Gradle skips the task for the other kind, and then no shared test runs on iOS at all.
+  def test_kotlin_tests_run_on_the_processor_of_the_mac
+    { "arm64" => "iosSimulatorArm64Test", "x86_64" => "iosX64Test" }.each do |processor, task|
+      make_app("Kotlin Multiplatform")
+      $processor = processor
+      $calls.clear
+      run_lane("ios test")
+      assert_equal ["./gradlew", task], $calls.first[2]
+    end
+  end
+
+  def test_checks_run_in_the_folder_of_the_app
+    make_app("Flutter")
+    ran_in = []
+    $sh_output = ->(_command) { ran_in << Dir.pwd }
+    ["lint", "test", "ios debug_build", "android debug_build"].each { |lane| run_lane(lane) }
+    assert_equal [File.realpath($app)], ran_in.uniq
+  end
+
   # A native app can have a package.json for its tools, like a commit hook.
   def test_a_package_json_alone_does_not_make_it_react_native
     make_app("Native")
@@ -204,14 +266,13 @@ class FastfileTest < Test::Unit::TestCase
         make_app(kind)
         add_pods(folder)
         pods_ran_in = nil
-        $sh_output = lambda do |command|
-          pods_ran_in = Dir.pwd
-          assert_equal %w[bundle exec pod install --deployment], command, lane
-        end
+        $sh_output = ->(command) { pods_ran_in = Dir.pwd if command == %w[bundle exec pod install --deployment] }
         $calls.clear
         run_lane(lane)
         assert_equal "#{File.realpath($app)}#{folder}", pods_ran_in, "#{kind}, #{lane}"
-        assert_operator actions.index(:sh), :<, actions.index { |action| %i[run_tests build_app].include?(action) }
+        pods = $calls.index { |_, _, command| command.include?("pod") }
+        build = $calls.index { |_, action| %i[run_tests build_app].include?(action) }
+        assert_operator pods, :<, build, "#{kind}, #{lane}"
       end
     end
   end
@@ -222,7 +283,7 @@ class FastfileTest < Test::Unit::TestCase
       { "ios test" => :run_tests, "ios build" => :build_app }.each do |lane, action|
         make_app(kind)
         add_pods(folder)
-        $sh_output = ->(_command) { Dir.mkdir("#{$app}/#{path}.xcworkspace") }
+        $sh_output = ->(command) { Dir.mkdir("#{$app}/#{path}.xcworkspace") if command.include?("pod") }
         $calls.clear
         run_lane(lane)
         options = $calls.find { |_, name| name == action }.last
@@ -338,8 +399,9 @@ class FastfileTest < Test::Unit::TestCase
 
   def add_pods(folder) = FileUtils.touch("#{$app}#{folder}/Podfile")
 
-  # Flutter and React Native have their own test commands.
-  def lanes_for(kind) = ["Flutter", "React Native"].include?(kind) ? $lanes.keys.grep_v(/ test$/) : $lanes.keys
+  def lanes_for(kind)
+    return $lanes.keys - (["Flutter", "React Native"].include?(kind) ? NATIVE_CHECKS : FRAMEWORK_CHECKS)
+  end
 
   def certificate(text) = "Owner: x\n-----BEGIN CERTIFICATE-----\n#{text}\n-----END CERTIFICATE-----\n"
 

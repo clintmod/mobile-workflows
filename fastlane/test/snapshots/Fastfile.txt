@@ -1,5 +1,34 @@
 # Flutter app
 
+lint
+  sh
+    "dart"
+    "format"
+    "--output=none"
+    "--set-exit-if-changed"
+    "lib"
+    "test"
+  sh
+    "flutter"
+    "analyze"
+
+test
+  sh
+    "flutter"
+    "test"
+    "--total-shards"
+    "1"
+    "--shard-index"
+    "0"
+
+ios debug_build
+  sh
+    "flutter"
+    "build"
+    "ios"
+    "--simulator"
+    "--debug"
+
 ios certificates
   app_store_connect_api_key
     key_id: "fake ASC_KEY_ID"
@@ -119,6 +148,13 @@ ios beta
   upload_to_testflight
     ipa: "build/app.ipa"
     skip_waiting_for_build_processing: true
+
+android debug_build
+  sh
+    "flutter"
+    "build"
+    "apk"
+    "--debug"
 
 android build
   sh
@@ -180,6 +216,37 @@ android promote
 
 # React Native app
 
+lint
+  sh
+    "npm"
+    "run"
+    "lint"
+  sh
+    "npm"
+    "run"
+    "typecheck"
+
+test
+  sh
+    "npm"
+    "test"
+
+ios debug_build
+  sh
+    "npx"
+    "--no"
+    "react-native"
+    "spm"
+    "update"
+    "--yes"
+  sh
+    "npx"
+    "--no"
+    "react-native"
+    "build-ios"
+    "--mode"
+    "Debug"
+
 ios certificates
   app_store_connect_api_key
     key_id: "fake ASC_KEY_ID"
@@ -296,6 +363,12 @@ ios beta
     ipa: "build/app.ipa"
     skip_waiting_for_build_processing: true
 
+android debug_build
+  sh
+    "./gradlew"
+    ":app:assembleDebug"
+    "-PreactNativeArchitectures=x86_64"
+
 android build
   sh
     "./gradlew"
@@ -350,6 +423,10 @@ android promote
     skip_upload_changelogs: true
 
 # Native app
+
+ios lint
+  sh
+    "git ls-files -z '*.swift' | xargs -0 xcrun swift-format lint --strict"
 
 ios test
   run_tests
@@ -521,7 +598,14 @@ android promote
 
 # Kotlin Multiplatform app
 
+ios lint
+  sh
+    "git ls-files -z '*.swift' | xargs -0 xcrun swift-format lint --strict"
+
 ios test
+  sh
+    "./gradlew"
+    "iosSimulatorArm64Test"
   run_tests
     scheme: "iosApp"
     project: "iosApp/iosApp.xcodeproj"

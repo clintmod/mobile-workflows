@@ -91,6 +91,17 @@ import MobileLanes::FASTFILE
 
 An app keeps only what's its own: its ID in `Appfile`, and where its certificates live in `Matchfile`. That also says `readonly true`, because `match` makes new certificates by default. Only the `certificates` lane may. If one app needs something different, it replaces that lane with `override_lane` and still shares the rest. If it needs a Fastlane plugin, add that to [fastlane/Gemfile](../fastlane/Gemfile) here, because CI only takes CocoaPods from the app's.
 
+The checks are lanes too, so a laptop can run what a pull request runs. The first word is left out for Flutter and React Native, which have one set of source files for both platforms:
+
+| Lane | Flutter | React Native | Kotlin Multiplatform | Native |
+|---|---|---|---|---|
+| `lint` | Format and `flutter analyze` | The app's `lint` and `typecheck` scripts | | |
+| `test` | `flutter test` | The app's `test` script | | |
+| `ios debug_build`, `android debug_build` | A debug build | A debug build | | |
+| `ios lint` | | | Swift format | Swift format |
+| `ios test` | | | The shared tests and the app's own, on a simulator | The app's tests, on a simulator |
+| `android test` | | | Android lint, the shared tests on Java, the app's own tests and a debug build | Android lint, tests and a debug build |
+
 A laptop uses the commit in the app's `Gemfile.lock`. Dependabot moves it every week, or run `bundle update mobile_lanes`.
 
 Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, because a mistake would reach every app. CI fails if a line or branch of the Fastfile has no test. Each pull request here also runs the new workflows and lanes on the five demo apps, since a stub can't tell whether an app really builds. I started testing Fastfiles at Flowcast, then took it to Ally and Levi's.
@@ -109,7 +120,7 @@ Every lane is [tested against stubs](../fastlane/test/Fastfile_test.rb) here, be
 | [android-release.yml](../.github/workflows/android-release.yml) | The same steps, ending in Play internal testing |
 | [release.yml](../.github/workflows/release.yml) | For Flutter, React Native and Kotlin Multiplatform: runs both of those with one build number |
 | [promote.yml](../.github/workflows/promote.yml) | Sends a build that testers approved to the App Store and Play. Never rebuilds |
-| [fastlane/Fastfile](../fastlane/Fastfile) | The `build`, `upload` and `promote` lanes for both platforms, which the workflows run |
+| [fastlane/Fastfile](../fastlane/Fastfile) | The lanes that the workflows run: the checks above, and `build`, `upload` and `promote` for both platforms |
 
 ## What an app can run into
 

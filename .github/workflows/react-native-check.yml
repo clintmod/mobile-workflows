@@ -28,7 +28,6 @@ jobs:
     with:
       repository: ${{ inputs.repository }}
 
-  # The app's own package.json says what these scripts run.
   analyze:
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -38,10 +37,7 @@ jobs:
           repository: ${{ inputs.repository || github.repository }}
           persist-credentials: false
       - uses: $/actions/setup-mobile
-        with:
-          gems: "false"
-      - run: npm run lint
-      - run: npm run typecheck
+      - run: bundle exec fastlane lint
 
   test:
     runs-on: ubuntu-26.04
@@ -52,9 +48,7 @@ jobs:
           repository: ${{ inputs.repository || github.repository }}
           persist-credentials: false
       - uses: $/actions/setup-mobile
-        with:
-          gems: "false"
-      - run: npm test
+      - run: bundle exec fastlane test
 
   build-android:
     if: inputs.android
@@ -67,12 +61,9 @@ jobs:
           persist-credentials: false
       - uses: $/actions/setup-mobile
         with:
-          gems: "false"
           java: "true"
           compile-cache: "true"
-      # One kind of processor is enough to see that it compiles. A release builds all four.
-      - run: ./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64
-        working-directory: android
+      - run: bundle exec fastlane android debug_build
 
   build-ios:
     if: inputs.ios
@@ -85,11 +76,9 @@ jobs:
           persist-credentials: false
       - uses: $/actions/setup-mobile
         with:
-          gems: "false"
           xcode: ${{ inputs.xcode }}
           compile-cache: "true"
-      - run: npx --no react-native spm update --yes # downloads React Native's own iOS frameworks
-      - run: npx --no react-native build-ios --mode Debug # for a simulator
+      - run: bundle exec fastlane ios debug_build
 
   # The one check to require in branch protection. Jobs above can be added or renamed
   # without touching the settings of every app.
