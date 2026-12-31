@@ -8,7 +8,8 @@
 | Build steps are Fastlane lanes, not YAML | They run the same on a laptop, and another CI could run them as they are | One more tool to know. Only the lanes would move: approvals, environments and proof of origin are GitHub's, and would have to be rebuilt |
 | The lanes and Fastlane come from the same commit as the workflow | They always match, and a Fastlane update is one tested pull request here | CI only takes CocoaPods from the app's `Gemfile`, so a Fastlane plugin has to be added here. On a laptop the lanes are a gem, and they can be a week behind |
 | Apps run the pipelines on `main` | [One fix reaches every app](#why-the-apps-follow-main) | So does one mistake, and building an old commit again uses today's pipeline |
-| Third-party actions are pinned to a commit | A hijacked tag can't change what runs here | Updates come as pull requests from Dependabot. It doesn't cover Ruby, Java, Node, Flutter, Xcode or the scanners, so someone updates those by hand |
+| CI gets Ruby, Java and Node from mise | One file in the app decides the versions, for CI and for laptops, so they can't drift apart. An app can move to a new Java by itself | One more tool that everything depends on. It's pinned to a version and a checksum. Xcode isn't in it, because it comes with GitHub's Mac. Neither is Flutter, because mise takes two minutes to unpack it on Linux and the Flutter action takes half a minute |
+| Third-party actions are pinned to a commit | A hijacked tag can't change what runs here | Updates come as pull requests from Dependabot. It doesn't cover mise, Ruby, Java, Node, Flutter, Xcode or the scanners, so someone updates those by hand |
 | Apps require one check, `flutter / passed` (`flutter` is the job name in `check.yml`) | Jobs can be added or renamed without touching each app's branch protection | You open the run to see which job failed |
 | A known vulnerability fails the check | It gets fixed or ruled out before merge | A new report can block a pull request that didn't cause it |
 | A release doesn't wait for Apple to process the build. A test does | Processing can take a while, and a Mac costs money the whole time | If Apple rejects the build afterwards, the release still says it shipped. The fix needs a new version |
@@ -64,8 +65,9 @@ At Levi's, a hosted runner image changed underneath us and broke builds nobody h
 |---|---|
 | Other people's actions, scanner images | Commit or digest |
 | These pipelines | **Not pinned.** Apps run `main` |
-| Ruby, Node, Flutter, Xcode, Gradle | Exact version, kept in the app: `mise.toml` or `.ruby-version`, `pubspec.yaml`, `.xcode-version`, and the Gradle wrapper, which also has a checksum |
-| Java | Exact version, kept here. An app's `mise.toml` has to match it by hand |
+| Ruby, Java, Node | Exact version, kept in the app's `mise.toml` |
+| mise | Exact version and checksum, kept here |
+| Flutter, Xcode, Gradle | Exact version, kept in the app: `pubspec.yaml`, `.xcode-version`, and the Gradle wrapper, which also has a checksum |
 | Dart and npm packages, gems, Android libraries | Exact version and checksum, kept in the app |
 | Swift packages | Exact version and commit, kept in the app: `Package.resolved` |
 | Pods | Exact version, kept in the app: `Podfile.lock`. Its checksums cover each pod's description, not its code |

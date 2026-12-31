@@ -17,8 +17,6 @@ jobs:
   lint:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
-    env:
-      BUNDLE_GEMFILE: fastlane/Gemfile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,9 +28,9 @@ jobs:
       - run: docker run --rm -v "$PWD:/repo:ro" -w /repo koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 scripts/*.sh actions/*/*.sh
       # Every app's CI runs the gems in fastlane/Gemfile.lock.
       - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 scan source --recursive /repo
-      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+      - uses: ./actions/setup-mobile
         with:
-          bundler-cache: true
+          framework: "false"
       - name: Test every Fastlane lane
         run: bundle exec ruby fastlane/test/Fastfile_test.rb
 

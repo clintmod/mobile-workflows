@@ -39,45 +39,72 @@ runs:
         sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
         xcodebuild -version
 
+    # Ruby, Java and Node, at the versions in the app's mise.toml. It's the same file that a laptop
+    # uses. mise only gets what this job needs.
+    - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+      with:
+        version: 2026.12.21
+        sha256: ${{ runner.os == 'macOS' && '69a8f8d4fa69a53dfda560532c09bc9247bbbdcd2a866ab174ba3438bd33994b' || '43f7f3f2176f0cbf5ff69345604c86d55d6dacf062a73c5a4805b952afe406c0' }}
+        install: false
+        cache: false
+        env: false
+        add_shims_to_path: false # the step below adds the tools themselves
+    - id: tools
+      shell: bash
+      env:
+        GEMS: ${{ inputs.gems }}
+        JAVA: ${{ inputs.java }}
+        FRAMEWORK: ${{ inputs.framework }}
+        MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS: ruby # an app can have a .ruby-version instead
+      run: '"$GITHUB_ACTION_PATH/tools.sh"'
+    - if: steps.tools.outputs.needed
+      shell: bash
+      env:
+        NEEDED: ${{ steps.tools.outputs.needed }}
+        MISE_GITHUB_TOKEN: ${{ github.token }} # GitHub limits downloads without one
+        MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS: ruby
+        MISE_RUBY_COMPILE: "false" # if there's no ready-made Ruby, fail. Compiling one takes minutes
+      run: |
+        read -ra tools <<<"$NEEDED"
+        mise install "${tools[@]}"
+        mise bin-paths "${tools[@]}" | tee -a "$GITHUB_PATH"
+        if [[ " $NEEDED " = *" java "* ]]; then echo "JAVA_HOME=$(mise where java)" >> "$GITHUB_ENV"; fi
+
     # The gems come from this repo, not from the app's Gemfile. So the lanes always match the workflow
     # that runs them, and every app gets the Fastlane version that was tested here. GitHub downloads
     # this whole repo to run this action, so they're already on the runner.
     - if: inputs.gems == 'true'
+      id: lanes
       shell: bash
       run: |
-        # The path it's downloaded to has the commit in it. That would end up in the name of the gem
-        # cache, and every app would install its gems again after every change here.
-        cp -R "$GITHUB_ACTION_PATH/../../fastlane" "$RUNNER_TEMP/lanes"
-        echo "BUNDLE_GEMFILE=$RUNNER_TEMP/lanes/Gemfile" >> "$GITHUB_ENV"
+        lanes=$(cd "$GITHUB_ACTION_PATH/../../fastlane" && pwd)
+        echo "BUNDLE_GEMFILE=$lanes/Gemfile" >> "$GITHUB_ENV"
+        # Some gems are compiled, for one version of the system and of Ruby.
+        echo "gems=$ImageOS-$RUNNER_ARCH-$(ruby -e 'print RUBY_VERSION')-$(shasum -a 256 "$lanes/Gemfile.lock" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
     - if: inputs.gems == 'true'
-      uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        bundler-cache: true
-
-    # The same test as kotlin_multiplatform? in fastlane/Fastfile. In these apps, Xcode runs Gradle to
-    # build the shared code, so the Mac needs Java too.
-    - if: inputs.framework == 'true' && runner.os == 'macOS'
-      id: kotlin-multiplatform
+        path: ${{ runner.temp }}/gems
+        key: gems-${{ steps.lanes.outputs.gems }}
+    - if: inputs.gems == 'true'
       shell: bash
       run: |
-        if [ -e iosApp ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
-    - if: inputs.java == 'true' || steps.kotlin-multiplatform.outputs.found == 'true'
-      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-      with:
-        distribution: temurin
-        java-version: "17.0.21+9"
+        bundle config set --local path "$RUNNER_TEMP/gems"
+        bundle config set --local deployment true
+        bundle install
+
     # The cache is named after the app, not the job, so a release build finds what the check saved.
     # Only `main` saves it.
-    - if: inputs.java == 'true' || steps.kotlin-multiplatform.outputs.found == 'true'
+    - if: steps.tools.outputs.java
       shell: bash
       run: |
         echo "GRADLE_BUILD_ACTION_CACHE_KEY_JOB=$APP" >> "$GITHUB_ENV"
         echo "GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE=all" >> "$GITHUB_ENV"
-    - if: inputs.java == 'true' || steps.kotlin-multiplatform.outputs.found == 'true'
+    - if: steps.tools.outputs.java
       uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
     # Settings here win over the app's own gradle.properties. A release always says false: what comes
     # out of the build cache has no checksum, so it can't go into a signed app.
-    - if: inputs.java == 'true' || steps.kotlin-multiplatform.outputs.found == 'true'
+    - if: steps.tools.outputs.java
       shell: bash
       env:
         COMPILE_CACHE: ${{ inputs.compile-cache }}
@@ -149,21 +176,16 @@ runs:
         bundle install
         bundle exec pod --version
 
-    # The same test as react_native? in fastlane/Fastfile.
-    - if: inputs.framework == 'true'
-      id: react-native
-      shell: bash
-      run: |
-        if [ -f package.json ] && grep -q '"react-native"' package.json; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
-    - if: steps.react-native.outputs.found == 'true'
-      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+    - if: steps.tools.outputs.node
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        node-version-file: mise.toml
-        cache: npm
-    - if: steps.react-native.outputs.found == 'true'
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+    - if: steps.tools.outputs.node
       shell: bash
       run: npm ci
 
+    # Flutter doesn't come from mise, which takes four times as long to unpack it on Linux.
     # The Flutter action caches with an action it doesn't pin. So ask it only for the paths and
     # keys, cache them with a pinned one, and then let it install.
     - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != ''
