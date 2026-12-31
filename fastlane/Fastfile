@@ -129,7 +129,7 @@ def android_module
   return kotlin_multiplatform? ? "androidApp" : "app"
 end
 
-def gradle(*tasks)
+def run_gradlew(*tasks)
   Dir.chdir(gradle_folder) { sh("./gradlew", *tasks) }
 end
 
@@ -206,7 +206,7 @@ platform :ios do
   desc "Run a native or Kotlin Multiplatform app's tests on a simulator"
   lane :test do
     # The shared tests ran on Java in `android test`. For iOS, another compiler makes that code.
-    gradle(kotlin_simulator_test) if kotlin_multiplatform?
+    run_gradlew(kotlin_simulator_test) if kotlin_multiplatform?
     install_pods
     run_tests(**xcode_options, skip_build: true) # `test` builds the app too
   end
@@ -311,7 +311,7 @@ platform :android do
       run_in_app("flutter", "build", "apk", "--debug")
     elsif react_native?
       # One kind of processor is enough to see that it compiles. A release builds all four.
-      gradle(":app:assembleDebug", "-PreactNativeArchitectures=x86_64")
+      run_gradlew(":app:assembleDebug", "-PreactNativeArchitectures=x86_64")
     else
       not_for_this_app!
     end
@@ -323,7 +323,7 @@ platform :android do
     tasks.unshift("testAndroidHostTest") if kotlin_multiplatform? # the tests of the shared code, without a phone
     # This doesn't pass in the build number or the commit. They're new every time, so Gradle would
     # compile the app again instead of reusing what it has.
-    gradle(*tasks)
+    run_gradlew(*tasks)
   end
 
   desc "Build and sign build/app.aab"
@@ -337,7 +337,7 @@ platform :android do
     else
       ENV["BUILD_NUMBER"] = build_number # the app's Gradle file reads these two, and VERSION
       ENV["GIT_SHA"] = commit
-      gradle(":#{android_module}:bundleRelease")
+      run_gradlew(":#{android_module}:bundleRelease")
       output = "#{gradle_folder}/#{android_module}/build/outputs"
       FileUtils.mkdir_p("../build")
     end

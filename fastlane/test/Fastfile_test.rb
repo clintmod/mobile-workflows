@@ -101,6 +101,20 @@ class FastfileTest < Test::Unit::TestCase
     end
   end
 
+  # An app imports this Fastfile, so a helper with the name of an action would replace that action
+  # in the app's own lanes.
+  def test_no_helper_has_the_name_of_a_fastlane_action
+    helpers = Object.private_instance_methods(false).select do |name|
+      Object.instance_method(name).source_location&.first == FASTFILE
+    end
+    assert_include helpers, :run_gradlew # so this fails if it stops finding them
+
+    Fastlane.load_actions
+    names = Fastlane::Actions.alias_actions.values.flatten.compact.map(&:to_sym)
+    Fastlane::ActionsList.all_actions { |_action, name| names << name.to_sym }
+    assert_empty helpers & names
+  end
+
   def test_builds_do_not_need_the_store_login
     STORE.each { |name| ENV.delete(name) }
     ["ios build", "android build"].each { |name| run_lane(name) }
