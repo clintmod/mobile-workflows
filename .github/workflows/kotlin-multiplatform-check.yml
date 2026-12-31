@@ -41,6 +41,7 @@ jobs:
       - uses: $/actions/setup-mobile
         with:
           java: "true"
+          compile-cache: "true"
       - run: bundle exec fastlane android test
 
   test-ios:
@@ -55,6 +56,7 @@ jobs:
       - uses: $/actions/setup-mobile # sees that it's Kotlin Multiplatform, so it installs Java here too
         with:
           xcode: ${{ inputs.xcode }}
+          compile-cache: "true"
       - run: git ls-files -z '*.swift' | xargs -0 xcrun swift-format lint --strict
       # The same shared tests again. On iOS that code is compiled by another compiler.
       - run: ./gradlew iosSimulatorArm64Test

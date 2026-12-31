@@ -160,6 +160,26 @@ class FastfileTest < Test::Unit::TestCase
     end
   end
 
+  # They would be new in every check, and Gradle would compile everything again.
+  def test_only_a_release_gives_gradle_the_build_number_and_commit
+    make_app("Native")
+    ["android test", "android build"].each do |lane|
+      ENV["BUILD_NUMBER"] = ENV["GIT_SHA"] = nil
+      passed = nil
+      $sh_output = lambda do |command|
+        passed = [ENV["BUILD_NUMBER"], ENV["GIT_SHA"]] if command.first == "./gradlew"
+        certificate("upload key")
+      end
+      run_lane(lane)
+      if lane == "android test"
+        assert_equal [nil, nil], passed
+      else
+        assert_match(/^\d+$/, passed.first)
+        assert_equal "abc1234", passed.last
+      end
+    end
+  end
+
   # A native app can have a package.json for its tools, like a commit hook.
   def test_a_package_json_alone_does_not_make_it_react_native
     make_app("Native")

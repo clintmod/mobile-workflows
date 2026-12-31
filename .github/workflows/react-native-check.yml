@@ -69,6 +69,7 @@ jobs:
         with:
           gems: "false"
           java: "true"
+          compile-cache: "true"
       # One kind of processor is enough to see that it compiles. A release builds all four.
       - run: ./gradlew :app:assembleDebug -PreactNativeArchitectures=x86_64
         working-directory: android

@@ -14,6 +14,9 @@ inputs:
   xcode:
     description: Xcode version to select on a Mac. Leave empty to use the app's .xcode-version file
     default: ""
+  compile-cache:
+    description: Reuse what earlier runs on main compiled. Only for checks, never for a build that gets signed
+    default: "false"
 
 runs:
   using: composite
@@ -59,8 +62,25 @@ runs:
       with:
         distribution: temurin
         java-version: "17.0.21+9"
+    # The cache is named after the app, not the job, so a release build finds what the check saved.
+    # In the tests of this repo, it also keeps the demo apps apart. Only `main` saves it.
+    - if: inputs.java == 'true' || steps.kotlin-multiplatform.outputs.found == 'true'
+      shell: bash
+      run: |
+        app=$(basename "$(git remote get-url origin)" .git)
+        echo "GRADLE_BUILD_ACTION_CACHE_KEY_JOB=$app" >> "$GITHUB_ENV"
+        echo "GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE=all" >> "$GITHUB_ENV"
     - if: inputs.java == 'true' || steps.kotlin-multiplatform.outputs.found == 'true'
       uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+    # Settings here win over the app's own gradle.properties. A release always says false: what comes
+    # out of the build cache has no checksum, so it can't go into a signed app.
+    - if: inputs.java == 'true' || steps.kotlin-multiplatform.outputs.found == 'true'
+      shell: bash
+      env:
+        COMPILE_CACHE: ${{ inputs.compile-cache }}
+      run: |
+        mkdir -p ~/.gradle
+        echo "org.gradle.caching=$COMPILE_CACHE" >> ~/.gradle/gradle.properties
     # Kotlin's compiler for iOS, over 1.5 GB. It isn't in the folder that setup-gradle caches.
     - if: steps.kotlin-multiplatform.outputs.found == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
