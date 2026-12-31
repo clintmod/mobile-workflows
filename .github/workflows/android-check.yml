@@ -29,6 +29,7 @@ jobs:
       - uses: $/actions/setup-mobile
         with:
           java: "true"
+          compile-cache: "true"
       - run: bundle exec fastlane android test
 
   # The one check to require in branch protection. Jobs above can be added or renamed

@@ -355,6 +355,7 @@ ios test
   run_tests
     scheme: "App"
     project: "App.xcodeproj"
+    skip_build: true
 
 ios certificates
   app_store_connect_api_key
@@ -524,6 +525,7 @@ ios test
   run_tests
     scheme: "iosApp"
     project: "iosApp/iosApp.xcodeproj"
+    skip_build: true
 
 ios certificates
   app_store_connect_api_key

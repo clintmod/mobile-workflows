@@ -18,6 +18,23 @@
 | Kotlin Multiplatform's shared tests run twice, on Java and on an iOS simulator | iOS gets its own compiler, so code that passes on Android can still fail there | More time on a Mac |
 | Debug builds on every pull request | Compile errors show up before merge | Two more jobs, one of them on a Mac |
 
+## What gets cached
+
+| Cache | Who reads it | Who saves it |
+|---|---|---|
+| Downloads: Gradle's libraries, Flutter, gems, npm and Dart packages, pods, Swift packages | Every job that builds | `main`. A pull request saves the small ones too, when it changes a lockfile |
+| What Gradle and Xcode compiled | Checks only | `main` |
+
+- **A signed build compiles the app itself.** Nothing checks that a file from a compile cache matches its source, so a bad one would end up on people's phones. A release turns Gradle's build cache off, and never gets Xcode's. It does read the downloads, and the copies of libraries that Gradle converted for Android, which have no checksum either. Only `main` can save those, so they come from reviewed code. The jobs that upload don't read a cache at all.
+- **A pull request doesn't save its own Gradle or Flutter cache.** Only that pull request could read it, and at 1 to 2 GB each, a few of them push out what everyone else uses: GitHub keeps 10 GB for each repo. The cost is that a pull request that adds a library downloads that one library again on every push.
+- **There's one Gradle cache for each app and platform,** not one for each job. Release builds find what the check on `main` saved.
+- **Kotlin's compiler for iOS isn't cached.** Downloading it takes about as long as restoring 400 MB.
+- **Flutter's Android build doesn't use Gradle's build cache.** It takes 12 seconds to restore 470 MB, and saves 9.
+- **Gradle's configuration cache is off.** Flutter's plugin doesn't support it. For the others it saves 4 to 9 seconds, and to keep it between runs, every app would need another secret.
+- **The simulator starts when the tests need it.** Its first start keeps a Mac with three processors busy for minutes. I tried starting it at the beginning of the job, and everything else slowed down so much that the job took longer.
+
+The caching in `gradle/actions` is free for public repos. For private ones it's a free preview, and Gradle plans to charge large companies for it. Its `cache-provider: basic` setting stays free.
+
 ## Why the apps follow `main`
 
 I used to pin each app to a commit of this repo. For a few apps that works. With ten, every fix needs a pull request in each one, and the app that skips a few is debugging a pipeline from three months ago.
