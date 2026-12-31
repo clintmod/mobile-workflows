@@ -80,6 +80,18 @@ def xcode_folder
   return folder
 end
 
+# Pods aren't in the app's repo. This downloads the versions in Podfile.lock, and makes the workspace.
+# React Native and Flutter have their own way to add native libraries, so this isn't for them.
+def install_pods
+  return if flutter? || react_native? || !File.exist?("#{xcode_folder}/Podfile")
+
+  # In CI, Fastlane runs from the Gemfile here, which doesn't have CocoaPods. Without Bundler's
+  # settings, `bundle exec` finds the app's own Gemfile, and so the version its developers use.
+  Bundler.with_unbundled_env do
+    Dir.chdir(xcode_folder) { sh("bundle", "exec", "pod", "install", "--deployment") }
+  end
+end
+
 # The path of the Xcode project, without its extension. The project, scheme and target share a name.
 def xcode_project
   return "ios/Runner" if flutter?
@@ -139,6 +151,7 @@ end
 platform :ios do
   desc "Run a native or Kotlin Multiplatform app's tests on a simulator. A Flutter app uses `flutter test`, and React Native `npm test`"
   lane :test do
+    install_pods
     run_tests(**xcode_options)
   end
 
@@ -153,10 +166,12 @@ platform :ios do
   lane :build do
     require_env!("MATCH_PASSWORD")
     require_env!("VERSION") unless flutter? # Flutter reads its version from pubspec.yaml
+    install_pods
     setup_ci # temporary keychain, so signing can't hang on a password prompt. CI only
     match(type: "appstore", readonly: true) # only the certificates lane may make new ones
 
     # CI needs manual signing. This edits the Xcode project, so don't commit that change.
+    # Only the app's own target gets the profile. Pods and Swift packages can't use one.
     update_code_signing_settings(
       path: "#{xcode_project}.xcodeproj",
       targets: [File.basename(xcode_project)],

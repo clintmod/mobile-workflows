@@ -176,6 +176,73 @@ class FastfileTest < Test::Unit::TestCase
     assert_equal({ workspace: "App.xcworkspace", scheme: "App" }, $calls.last.last)
   end
 
+  def test_pods_are_installed_before_the_app_is_built
+    { "Native" => "", "Kotlin Multiplatform" => "/iosApp" }.each do |kind, folder|
+      ["ios test", "ios build"].each do |lane|
+        make_app(kind)
+        add_pods(folder)
+        pods_ran_in = nil
+        $sh_output = lambda do |command|
+          pods_ran_in = Dir.pwd
+          assert_equal %w[bundle exec pod install --deployment], command, lane
+        end
+        $calls.clear
+        run_lane(lane)
+        assert_equal "#{File.realpath($app)}#{folder}", pods_ran_in, "#{kind}, #{lane}"
+        assert_operator actions.index(:sh), :<, actions.index { |action| %i[run_tests build_app].include?(action) }
+      end
+    end
+  end
+
+  # CocoaPods makes the workspace, so it isn't there yet when the lane starts.
+  def test_an_app_with_pods_builds_its_workspace
+    { "Native" => ["", "App"], "Kotlin Multiplatform" => ["/iosApp", "iosApp/iosApp"] }.each do |kind, (folder, path)|
+      { "ios test" => :run_tests, "ios build" => :build_app }.each do |lane, action|
+        make_app(kind)
+        add_pods(folder)
+        $sh_output = ->(_command) { Dir.mkdir("#{$app}/#{path}.xcworkspace") }
+        $calls.clear
+        run_lane(lane)
+        options = $calls.find { |_, name| name == action }.last
+        assert_equal "#{path}.xcworkspace", options[:workspace], "#{kind}, #{lane}"
+        assert_not_include options.keys, :project
+      end
+    end
+  end
+
+  # In CI, BUNDLE_GEMFILE points at the lanes' Gemfile, which has no CocoaPods.
+  def test_cocoapods_comes_from_the_gemfile_of_the_app
+    make_app("Native")
+    add_pods("")
+    ENV["BUNDLE_GEMFILE"] = "/lanes/Gemfile"
+    gemfile = "not run"
+    $sh_output = ->(_command) { gemfile = ENV["BUNDLE_GEMFILE"] }
+    run_lane("ios test")
+    assert_nil gemfile
+    assert_equal "/lanes/Gemfile", ENV["BUNDLE_GEMFILE"]
+  end
+
+  # A setting passed to xcodebuild reaches every target, and a pod can't be signed with a profile.
+  def test_only_the_target_of_the_app_gets_the_profile
+    make_app("Native")
+    add_pods("")
+    run_lane("ios build")
+    signing = $calls.find { |_, action| action == :update_code_signing_settings }.last
+    assert_equal ["App.xcodeproj", ["App"]], [signing[:path], signing[:targets]]
+    assert_no_match(/SIGN|PROVISION|TEAM/, $calls.last.last[:xcargs])
+  end
+
+  # Flutter and React Native add native libraries in their own way.
+  def test_flutter_and_react_native_do_not_get_a_pod_install
+    ["Flutter", "React Native"].each do |kind|
+      make_app(kind)
+      add_pods("/ios")
+      $calls.clear
+      run_lane("ios build")
+      assert_empty $calls.select { |_, _, args| args.include?("pod") }, kind
+    end
+  end
+
   def test_two_xcode_projects_stop_the_build
     make_app("Native")
     FileUtils.touch("#{$app}/Other.xcodeproj")
@@ -246,6 +313,8 @@ class FastfileTest < Test::Unit::TestCase
     end
     FileUtils.copy_file(File.join(__dir__, "Appfile"), "#{$app}/fastlane/Appfile")
   end
+
+  def add_pods(folder) = FileUtils.touch("#{$app}#{folder}/Podfile")
 
   # Flutter and React Native have their own test commands.
   def lanes_for(kind) = ["Flutter", "React Native"].include?(kind) ? $lanes.keys.grep_v(/ test$/) : $lanes.keys
