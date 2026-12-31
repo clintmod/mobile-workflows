@@ -91,6 +91,7 @@ jobs:
         with:
           gems: "false"
           xcode: ${{ inputs.xcode }}
+          compile-cache: "true"
       - run: flutter build ios --simulator --debug
 
   # The one check to require in branch protection. Jobs above can be added or renamed

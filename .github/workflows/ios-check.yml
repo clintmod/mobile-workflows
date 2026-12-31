@@ -33,6 +33,7 @@ jobs:
       - uses: $/actions/setup-mobile
         with:
           xcode: ${{ inputs.xcode }}
+          compile-cache: "true"
       - run: git ls-files -z '*.swift' | xargs -0 xcrun swift-format lint --strict
       - run: bundle exec fastlane ios test
 

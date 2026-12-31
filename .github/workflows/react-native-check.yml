@@ -87,6 +87,7 @@ jobs:
         with:
           gems: "false"
           xcode: ${{ inputs.xcode }}
+          compile-cache: "true"
       - run: npx --no react-native spm update --yes # downloads React Native's own iOS frameworks
       - run: npx --no react-native build-ios --mode Debug # for a simulator
 

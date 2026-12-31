@@ -21,6 +21,10 @@ inputs:
 runs:
   using: composite
   steps:
+    # For the names of the caches. In the tests of this repo, it keeps the demo apps apart.
+    - shell: bash
+      run: echo "APP=$(basename "$(git remote get-url origin)" .git)" >> "$GITHUB_ENV"
+
     - if: runner.os == 'macOS'
       shell: bash
       env:
@@ -63,12 +67,11 @@ runs:
         distribution: temurin
         java-version: "17.0.21+9"
     # The cache is named after the app, not the job, so a release build finds what the check saved.
-    # In the tests of this repo, it also keeps the demo apps apart. Only `main` saves it.
+    # Only `main` saves it.
     - if: inputs.java == 'true' || steps.kotlin-multiplatform.outputs.found == 'true'
       shell: bash
       run: |
-        app=$(basename "$(git remote get-url origin)" .git)
-        echo "GRADLE_BUILD_ACTION_CACHE_KEY_JOB=$app" >> "$GITHUB_ENV"
+        echo "GRADLE_BUILD_ACTION_CACHE_KEY_JOB=$APP" >> "$GITHUB_ENV"
         echo "GRADLE_BUILD_ACTION_CACHE_KEY_JOB_INSTANCE=all" >> "$GITHUB_ENV"
     - if: inputs.java == 'true' || steps.kotlin-multiplatform.outputs.found == 'true'
       uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -81,12 +84,6 @@ runs:
       run: |
         mkdir -p ~/.gradle
         echo "org.gradle.caching=$COMPILE_CACHE" >> ~/.gradle/gradle.properties
-    # Kotlin's compiler for iOS, over 1.5 GB. It isn't in the folder that setup-gradle caches.
-    - if: steps.kotlin-multiplatform.outputs.found == 'true'
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/.konan
-        key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
     # Xcode downloads Swift packages by itself, and keeps a copy of each repo here. This runs before
     # `npm ci`, or it would also find the lock files inside node_modules.
@@ -95,6 +92,35 @@ runs:
       with:
         path: ~/Library/Caches/org.swift.swiftpm
         key: swift-packages-${{ runner.os }}-${{ hashFiles('**/swiftpm/Package.resolved') }}
+
+    # What Xcode compiled on main, for Xcode to reuse. A simulator build for one kind of processor is
+    # enough to see that it compiles. This works for every kind of app, because Xcode reads the file
+    # that XCODE_XCCONFIG_FILE points at, whoever starts it. Like the libraries above, it runs before
+    # `npm ci`.
+    - if: inputs.compile-cache == 'true' && runner.os == 'macOS'
+      id: xcode-settings
+      shell: bash
+      run: |
+        {
+          echo 'ARCHS[sdk=iphonesimulator*] = arm64'
+          echo 'COMPILATION_CACHE_ENABLE_CACHING = YES'
+          echo "COMPILATION_CACHE_CAS_PATH = $HOME/xcode-compile-cache"
+          echo 'COMPILATION_CACHE_LIMIT_SIZE = 1G'
+        } > "$RUNNER_TEMP/check.xcconfig"
+        echo "XCODE_XCCONFIG_FILE=$RUNNER_TEMP/check.xcconfig" >> "$GITHUB_ENV"
+        echo "version=$(xcodebuild -version | tr -dc '[:alnum:].')" >> "$GITHUB_OUTPUT"
+    - if: inputs.compile-cache == 'true' && runner.os == 'macOS' && github.ref_name == github.event.repository.default_branch
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/xcode-compile-cache
+        key: xcode-compile-${{ env.APP }}-${{ steps.xcode-settings.outputs.version }}-${{ hashFiles('**/*.swift', '**/*.m', '**/*.mm', '**/*.h', '**/Package.resolved', '**/Podfile.lock', 'package-lock.json', 'pubspec.lock') }}
+        restore-keys: xcode-compile-${{ env.APP }}-${{ steps.xcode-settings.outputs.version }}-
+    - if: inputs.compile-cache == 'true' && runner.os == 'macOS' && github.ref_name != github.event.repository.default_branch
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/xcode-compile-cache
+        key: xcode-compile-${{ env.APP }}-${{ steps.xcode-settings.outputs.version }}-
+        restore-keys: xcode-compile-${{ env.APP }}-${{ steps.xcode-settings.outputs.version }}-
 
     # The same places as install_pods in fastlane/Fastfile, which runs `pod install`. This only gets
     # it ready: CocoaPods at the version in the app's Gemfile.lock, and the pods it downloaded before.
@@ -146,11 +172,18 @@ runs:
       with:
         flutter-version-file: pubspec.yaml
         dry-run: true
-    - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != ''
+    # Flutter is big, so a pull request that changes its version doesn't save its own copy.
+    - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != '' && github.ref_name == github.event.repository.default_branch
+      id: flutter-on-main
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.flutter.outputs.CACHE-PATH }}
-        key: ${{ steps.flutter.outputs.CACHE-KEY }}
+        key: ${{ steps.flutter.outputs.CACHE-KEY }}-small
+    - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != '' && github.ref_name != github.event.repository.default_branch
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.flutter.outputs.CACHE-PATH }}
+        key: ${{ steps.flutter.outputs.CACHE-KEY }}-small
     - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -160,6 +193,16 @@ runs:
       uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
       with:
         flutter-version-file: pubspec.yaml
+    # Flutter comes with the parts to build for every platform. Without the ones that these jobs don't
+    # use, it takes half the space and restores twice as fast. If a build does need one, Flutter
+    # downloads it again.
+    - if: steps.flutter-on-main.outcome == 'success' && steps.flutter-on-main.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        cd "$FLUTTER_ROOT/bin/cache"
+        rm -rf flutter_web_sdk artifacts/engine/{linux,darwin}-x64-{profile,release} artifacts/engine/android-{arm,arm64,x64,x86}
+        if [ "$RUNNER_OS" = macOS ]; then rm -rf artifacts/engine/android-*; fi
+        du -sh .
     - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != ''
       shell: bash
       run: flutter pub get --enforce-lockfile
