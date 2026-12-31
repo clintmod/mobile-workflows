@@ -57,9 +57,7 @@ jobs:
         with:
           xcode: ${{ inputs.xcode }}
           compile-cache: "true"
-      - run: git ls-files -z '*.swift' | xargs -0 xcrun swift-format lint --strict
-      # The same shared tests again. On iOS that code is compiled by another compiler.
-      - run: ./gradlew iosSimulatorArm64Test
+      - run: bundle exec fastlane ios lint
       - run: bundle exec fastlane ios test
 
   # The one check to require in branch protection. Jobs above can be added or renamed

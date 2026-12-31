@@ -1,6 +1,7 @@
 # Stands in for Fastlane so the Fastfile can run without building or uploading anything.
 # Each action writes down how it was called. An action that isn't listed here is an error,
 # so a mistyped name fails the test.
+require "etc"
 require "fileutils"
 
 $calls = [] # [lane, action, positional arguments, options]
@@ -46,18 +47,24 @@ def desc(_text) = nil
 def last_git_commit = { commit_hash: "def5678" }
 def lane_context = { match_profiles: Hash.new { |_, app_id| "match AppStore #{app_id}" } }
 
+# What kind of processor the Mac has. A test can change it.
+$processor = "arm64"
+
+def Etc.uname = { machine: $processor }
+
 def platform(name)
   $platform = name
   yield
+  $platform = nil
 end
 
 # Lanes are kept until a test runs them. One lane can call another like a method.
 def lane(name, &block)
-  $lanes["#{$platform} #{name}"] = block
+  $lanes[[$platform, name].compact.join(" ")] = block
   define_singleton_method(name) { $lanes.fetch("#{$lane.split.first} #{name}").call }
 end
 
-def run_lane(name)
+def run_lane(name, options = {})
   $lane = name
-  Dir.chdir("#{$app}/fastlane") { $lanes.fetch(name).call } # Fastlane runs lanes from this folder
+  Dir.chdir("#{$app}/fastlane") { $lanes.fetch(name).call(options) } # Fastlane runs lanes from this folder
 end
