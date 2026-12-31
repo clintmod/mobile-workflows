@@ -194,8 +194,9 @@ runs:
       with:
         flutter-version-file: pubspec.yaml
         dry-run: true
-    # Flutter is big, so a pull request that changes its version doesn't save its own copy.
-    - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != '' && github.ref_name == github.event.repository.default_branch
+    # Flutter is big, so a pull request that changes its version doesn't save its own copy. The tests of
+    # this repo don't save it at all, because five apps have to fit in its 10 GB.
+    - if: inputs.framework == 'true' && hashFiles('pubspec.yaml') != '' && github.ref_name == github.event.repository.default_branch && env.APP == github.event.repository.name
       id: flutter-on-main
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
